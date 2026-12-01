@@ -39,6 +39,7 @@ class GroupPurchaseServiceCancelTest {
 
     private final GroupPurchaseRepository groupPurchaseRepository = mock(GroupPurchaseRepository.class);
     private final GroupPurchaseRedisRepository groupPurchaseRedisRepository = mock(GroupPurchaseRedisRepository.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private GroupPurchaseService groupPurchaseService;
 
     @BeforeEach
@@ -51,7 +52,7 @@ class GroupPurchaseServiceCancelTest {
                 mock(GroupPurchaseImageValidator.class),
                 mock(S3ImageStorage.class),
                 mock(TransactionTemplate.class),
-                mock(ApplicationEventPublisher.class),
+                eventPublisher,
                 Clock.fixed(Instant.parse("2026-11-26T03:00:00Z"), ClockConfig.SERVICE_ZONE),
                 groupPurchaseRedisRepository,
                 mock(ParticipationRepository.class));
@@ -74,6 +75,7 @@ class GroupPurchaseServiceCancelTest {
                 .isInstanceOf(BusinessException.class);
 
         then(groupPurchaseRedisRepository).should(never()).reopenGroupPurchase(anyLong());
+        then(eventPublisher).shouldHaveNoInteractions();
     }
 
     @Test
@@ -87,5 +89,6 @@ class GroupPurchaseServiceCancelTest {
                 .isInstanceOf(IllegalStateException.class);
 
         then(groupPurchaseRedisRepository).should().reopenGroupPurchase(GROUP_PURCHASE_ID);
+        then(eventPublisher).shouldHaveNoInteractions();
     }
 }
