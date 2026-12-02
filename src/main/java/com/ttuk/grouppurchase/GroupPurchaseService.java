@@ -17,6 +17,7 @@ import com.ttuk.grouppurchase.redis.GroupPurchaseCancelResult;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
 import com.ttuk.member.Member;
 import com.ttuk.member.MemberRepository;
+import com.ttuk.notification.NotificationOutboxWriter;
 import com.ttuk.participation.ParticipationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,7 @@ public class GroupPurchaseService {
     private final Clock clock;
     private final GroupPurchaseRedisRepository groupPurchaseRedisRepository;
     private final ParticipationRepository participationRepository;
+    private final NotificationOutboxWriter notificationOutboxWriter;
 
     public GroupPurchaseCreateResponse create(Long sellerId, GroupPurchaseCreateRequest request,
                                               List<MultipartFile> images) {
@@ -148,6 +150,7 @@ public class GroupPurchaseService {
                     .build());
         }
         groupPurchaseImageRepository.saveAll(images);
+        notificationOutboxWriter.saveNewGroupPurchase(saved);
 
         eventPublisher.publishEvent(GroupPurchaseCreatedEvent.from(saved));
         return GroupPurchaseCreateResponse.from(saved, imageStorage.toUrl(imageKeys.get(0)));

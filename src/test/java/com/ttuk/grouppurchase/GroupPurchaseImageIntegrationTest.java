@@ -5,6 +5,7 @@ import com.ttuk.global.config.S3Properties;
 import com.ttuk.member.Member;
 import com.ttuk.member.MemberRepository;
 import com.ttuk.member.MemberRole;
+import com.ttuk.notification.NotificationOutboxRepository;
 import com.ttuk.notification.NotificationStreamRepository;
 import com.ttuk.support.TestMultipartFiles;
 import com.ttuk.support.TestcontainersConfig;
@@ -65,6 +66,8 @@ public class GroupPurchaseImageIntegrationTest {
     StringRedisTemplate redisTemplate;
     @Autowired
     PasswordEncoder passwordEncoder;
+    @Autowired
+    NotificationOutboxRepository notificationOutboxRepository;
 
     @BeforeEach
     void setUp() {
@@ -86,6 +89,7 @@ public class GroupPurchaseImageIntegrationTest {
         redisTemplate.delete(NotificationStreamRepository.STREAM_KEY);
         Set<String> keys = redisTemplate.keys("group_purchase:*");
         redisTemplate.delete(keys);
+        notificationOutboxRepository.deleteAll();
         groupPurchaseImageRepository.deleteAll();
         groupPurchaseRepository.deleteAll();
         memberRepository.deleteAll();
