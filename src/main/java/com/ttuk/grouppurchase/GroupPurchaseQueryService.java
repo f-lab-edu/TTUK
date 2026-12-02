@@ -67,6 +67,14 @@ public class GroupPurchaseQueryService {
             imageUrls.add(imageStorage.toUrl(imageKey));
         }
 
+        // 정산·판매자 취소로 끝난 공동구매는 DB의 확정 기록으로 응답한다. Redis 키는 마감 하루 뒤
+        // 사라지므로 Redis를 읽으면 그 뒤엔 0명·기본가·참여 안 함으로 보인다.
+        if (row.hasFinalFigures()) {
+            boolean joined = participationRepository.existsJoined(groupPurchaseId, memberId);
+            return GroupPurchaseDetailResponse.of(
+                    row, imageUrls, row.finalHeadcount(), row.finalPrice(), null, null, row.status(), joined);
+        }
+
         GroupPurchaseLiveDetail live = liveReader.findLiveDetail(groupPurchaseId, memberId);
         int currentHeadcount = live.headcountOrZero();
         GroupPurchaseStatus status = live.statusOr(row.status()).displayedAt(row.closeAt(), now);

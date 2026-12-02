@@ -6,6 +6,8 @@ import com.ttuk.grouppurchase.redis.GroupPurchaseRedisKeys;
 import com.ttuk.member.Member;
 import com.ttuk.member.MemberRepository;
 import com.ttuk.member.MemberRole;
+import com.ttuk.participation.Participation;
+import com.ttuk.participation.ParticipationRepository;
 import com.ttuk.support.TestcontainersConfig;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -25,9 +27,9 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -58,6 +60,9 @@ class GroupPurchaseDetailLiveIntegrationTest {
     Clock clock;
     @Autowired
     JdbcTemplate jdbcTemplate;
+    @Autowired
+    ParticipationRepository participationRepository;
+
 
     private Member seller;
     private Member buyer;
@@ -74,6 +79,7 @@ class GroupPurchaseDetailLiveIntegrationTest {
     @AfterEach
     void cleanUp() {
         redisTemplate.delete(redisKeys);
+        participationRepository.deleteAll();
         groupPurchaseRepository.deleteAll();
         memberRepository.deleteAll();
     }
@@ -148,6 +154,52 @@ class GroupPurchaseDetailLiveIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("OPEN"));
     }
 
+    @Test
+    @DisplayName("정산으로 끝나고 Redis 키가 사라진 뒤에도 DB의 최종 인원·단가로 내려가고, 참여한 회원은 joined가 true다")
+    void detail_settled_afterRedisExpired() throws Exception {
+        GroupPurchase groupPurchase = saveGroupPurchase();
+        saveJoined(groupPurchase, buyer);
+        finish(groupPurchase, GroupPurchaseStatus.CLOSED, 32, 2550);
+
+        mockMvc.perform(get("/api/group-purchases/{id}", groupPurchase.getId()).cookie(buyerCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentHeadcount").value(32))
+                .andExpect(jsonPath("$.data.currentPrice").value(2550))
+                .andExpect(jsonPath("$.data.status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.nextDiscountIn").value(nullValue()))
+                .andExpect(jsonPath("$.data.joined").value(true));
+    }
+
+    @Test
+    @DisplayName("판매자가 취소한 공동구매는 Redis 키가 없어도 취소 시점 인원·단가로 내려가고, 참여하지 않은 회원은 joined가 false다")
+    void detail_canceled_afterRedisExpired() throws Exception {
+        GroupPurchase groupPurchase = saveGroupPurchase();
+        finish(groupPurchase, GroupPurchaseStatus.CANCELED, 12, 2850);
+
+        mockMvc.perform(get("/api/group-purchases/{id}", groupPurchase.getId()).cookie(buyerCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentHeadcount").value(12))
+                .andExpect(jsonPath("$.data.currentPrice").value(2850))
+                .andExpect(jsonPath("$.data.status").value("CANCELED"))
+                .andExpect(jsonPath("$.data.joined").value(false));
+    }
+
+    @Test
+    @DisplayName("끝난 공동구매는 Redis에 다른 값이 남아 있어도 DB의 최종 인원·단가를 쓴다")
+    void detail_finished_prefersFinalFiguresOverRedis() throws Exception {
+        GroupPurchase groupPurchase = saveGroupPurchase();
+        Long id = groupPurchase.getId();
+        finish(groupPurchase, GroupPurchaseStatus.CLOSED, 32, 2550);
+        redisTemplate.opsForValue().set(GroupPurchaseRedisKeys.headcount(id), "31");
+        redisTemplate.opsForValue().set(GroupPurchaseRedisKeys.price(id), "2700");
+        redisKeys = List.of(GroupPurchaseRedisKeys.headcount(id), GroupPurchaseRedisKeys.price(id));
+
+        mockMvc.perform(get("/api/group-purchases/{id}", id).cookie(buyerCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentHeadcount").value(32))
+                .andExpect(jsonPath("$.data.currentPrice").value(2550));
+    }
+
     private GroupPurchase saveGroupPurchase() {
         Category category = categoryRepository.findById(FRESH_FOOD_ID).orElseThrow();
         return groupPurchaseRepository.save(GroupPurchase.builder()
@@ -187,4 +239,20 @@ class GroupPurchaseDetailLiveIntegrationTest {
                         .content(json))
                 .andReturn().getResponse().getCookie("SESSION");
     }
+
+    private void saveJoined(GroupPurchase groupPurchase, Member member) {
+        participationRepository.save(Participation.builder()
+                .groupPurchase(groupPurchase)
+                .member(member)
+                .quantity(1)
+                .joinedAt(LocalDateTime.now(clock))
+                .build());
+    }
+
+    private void finish(GroupPurchase groupPurchase, GroupPurchaseStatus status, int finalHeadcount, int finalPrice) {
+        jdbcTemplate.update(
+                "UPDATE group_purchase SET status = ?, final_headcount = ?, final_price = ? WHERE id = ?",
+                status.name(), finalHeadcount, finalPrice, groupPurchase.getId());
+    }
+
 }
