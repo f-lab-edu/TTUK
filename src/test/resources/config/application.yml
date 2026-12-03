@@ -1,3 +1,6 @@
 ttuk:
   scheduling:
     enabled: false
+  notification:
+    worker:
+      enabled: false
