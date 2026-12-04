@@ -41,7 +41,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 4
+        size: 5
   servlet:
     multipart:
       max-file-size: 6MB
