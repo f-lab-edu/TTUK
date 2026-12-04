@@ -92,7 +92,8 @@ public class NotificationWorkerConfig {
     }
 
     // 같은 서버는 재시작해도 같은 이름이라, 그룹에 죽은 컨슈머가 쌓이지 않는다.
-    private static String consumerName() {
+    // 다시 처리(NotificationPendingReclaimer)도 이 이름으로 메시지를 가져온다.
+    static String consumerName() {
         try {
             return InetAddress.getLocalHost().getHostName();
         } catch (UnknownHostException e) {
