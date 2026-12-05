@@ -1,5 +1,6 @@
 package com.ttuk.notification;
 
+import com.ttuk.notification.live.NotificationLivePublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -18,13 +19,16 @@ public class NotificationStreamListener implements StreamListener<String, MapRec
 
     private final NotificationProcessor processor;
     private final StringRedisTemplate redisTemplate;
+    private final NotificationLivePublisher livePublisher;
 
     @Override
     public void onMessage(MapRecord<String, String, String> record) {
 
         try {
-            processor.process(toMessage(record));
+            NotificationOutboxMessage message = toMessage(record);
+            processor.process(message);
             acknowledge(record);
+            livePublisher.publish(message.outboxId());
         } catch (InvalidNotificationMessageException e) {
             log.error("처리할 수 없는 알림 메시지라 처리 완료로 넘김. recordId={}", record.getId(), e);
             acknowledge(record);
