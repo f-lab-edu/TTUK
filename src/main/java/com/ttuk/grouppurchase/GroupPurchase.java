@@ -20,7 +20,12 @@ import java.time.LocalDateTime;
 @Table(indexes = {
         @Index(name = "idx_group_purchase_status_category_close", columnList = "status, category_id, close_at"),
         @Index(name = "idx_group_purchase_status_close", columnList = "status, close_at")
-})
+},
+        check = @CheckConstraint(
+                name = "ck_group_purchase_final_values",
+                constraint = "status = 'OPEN' or (final_headcount is not null and final_price is not null)"
+        )
+)
 public class GroupPurchase extends BaseTimeEntity {
 
     public static final Duration CANCELABLE_BEFORE_CLOSE = Duration.ofHours(1);
