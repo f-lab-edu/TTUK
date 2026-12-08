@@ -163,7 +163,12 @@ class MyParticipationQueryIntegrationTest {
     }
 
     private void changeStatus(Long groupPurchaseId, GroupPurchaseStatus status) {
-        jdbcTemplate.update("update group_purchase set status = ? where id = ?",
+        jdbcTemplate.update("""
+                        update group_purchase
+                           set status = ?, final_headcount = 0, final_price = base_price
+                         where id = ?
+                        """,
                 status.name(), groupPurchaseId);
     }
+
 }
