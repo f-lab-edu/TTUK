@@ -95,13 +95,13 @@ class MyParticipationQueryIntegrationTest {
         GroupPurchase closedAfterLeave = save(now.minusDays(1));
 
         Participation left = join(open, buyerA);
-        participationRepository.cancelJoined(open.getId(), buyerA.getId(), now);
+        participationRepository.cancelJoinedByBuyer(open.getId(), buyerA.getId(), now);
         Participation rejoined = join(open, buyerA);
         Participation waiting = join(pending, buyerA);
         Participation confirmed = join(closed, buyerA);
         Participation sellerCanceled = join(canceledBySeller, buyerA);
         Participation leftBeforeClose = join(closedAfterLeave, buyerA);
-        participationRepository.cancelJoined(closedAfterLeave.getId(), buyerA.getId(), now);
+        participationRepository.cancelJoinedByBuyer(closedAfterLeave.getId(), buyerA.getId(), now);
 
         changeStatus(closed.getId(), GroupPurchaseStatus.CLOSED);
         changeStatus(canceledBySeller.getId(), GroupPurchaseStatus.CANCELED);

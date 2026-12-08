@@ -19,13 +19,14 @@ public interface  ParticipationRepository extends JpaRepository<Participation, L
     @Query("""
             update Participation p
                set p.status = com.ttuk.participation.ParticipationStatus.CANCELED,
+                   p.canceledBy = com.ttuk.participation.CanceledBy.BUYER,
                    p.canceledAt = :now,
                    p.updatedAt = :now
              where p.groupPurchase.id = :groupPurchaseId
                and p.member.id = :memberId
                and p.status = com.ttuk.participation.ParticipationStatus.JOINED
             """)
-    int cancelJoined(@Param("groupPurchaseId") Long groupPurchaseId,
+    int cancelJoinedByBuyer(@Param("groupPurchaseId") Long groupPurchaseId,
                      @Param("memberId") Long memberId,
                      @Param("now") LocalDateTime now);
 
@@ -60,13 +61,14 @@ public interface  ParticipationRepository extends JpaRepository<Participation, L
     @Query("""
             update Participation p
                set p.status = com.ttuk.participation.ParticipationStatus.CANCELED,
+                   p.canceledBy = com.ttuk.participation.CanceledBy.SYSTEM,
                    p.canceledAt = :now,
                    p.updatedAt = :now
              where p.groupPurchase.id = :groupPurchaseId
                and p.member.id in :memberIds
                and p.status = com.ttuk.participation.ParticipationStatus.JOINED
             """)
-    int cancelJoinedMembers(@Param("groupPurchaseId") Long groupPurchaseId,
+    int cancelJoinedBySystem(@Param("groupPurchaseId") Long groupPurchaseId,
                             @Param("memberIds") Collection<Long> memberIds,
                             @Param("now") LocalDateTime now);
 
