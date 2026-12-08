@@ -49,7 +49,7 @@
 |---|---|
 | **Backend** | Java 21 · Spring Boot 4.1 · Spring Data JPA · Querydsl · Gradle |
 | **Database** | MySQL 8 |
-| **Cache / Messaging** | Redis — Lua Script · Hash · Set · Streams · Pub/Sub · Keyspace Notification · Spring Session |
+| **Cache / Messaging** | Redis 7.4 (**7.0 이상 필요** — 참여·방송 Lua가 `EXPIRETIME` 사용) — Lua Script · Hash · Set · Streams · Pub/Sub · Keyspace Notification · Spring Session |
 | **Realtime** | STOMP (WebSocket) · SSE |
 | **Storage** | AWS S3 (AWS SDK for Java v2) |
 | **Infra** | AWS EC2 · Docker Compose · Nginx |
