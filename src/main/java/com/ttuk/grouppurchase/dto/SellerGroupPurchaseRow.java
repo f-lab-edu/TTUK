@@ -1,7 +1,7 @@
 package com.ttuk.grouppurchase.dto;
 
 import com.ttuk.grouppurchase.GroupPurchaseStatus;
-
+import com.ttuk.grouppurchase.SellerFigureSource;
 import java.time.LocalDateTime;
 
 public record  SellerGroupPurchaseRow(

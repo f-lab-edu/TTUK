@@ -91,7 +91,7 @@ class MyParticipationListIntegrationTest {
     void list_eachStatus() throws Exception {
         GroupPurchase leftGp = save("양파 3kg", "봉", now.plusDays(2));
         Participation left = join(leftGp, 1);
-        participationRepository.cancelJoined(leftGp.getId(), buyer.getId(), now);
+        participationRepository.cancelJoinedByBuyer(leftGp.getId(), buyer.getId(), now);
 
         GroupPurchase openGp = save("대파 한 단", "단", now.plusDays(2));
         Participation open = join(openGp, 1);

@@ -37,14 +37,18 @@ class GroupPurchaseQueryServiceTest {
     S3ImageStorage imageStorage;
     @Mock
     ParticipationRepository participationRepository;
+    @Mock
+    GroupPurchaseRepository groupPurchaseRepository;
 
     GroupPurchaseQueryService queryService;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ClockConfig.SERVICE_ZONE).toInstant(), ClockConfig.SERVICE_ZONE);
+        GroupPurchaseLiveReader liveReader = new GroupPurchaseLiveReader(redisRepository);
         queryService = new GroupPurchaseQueryService(
-                queryRepository, new GroupPurchaseLiveReader(redisRepository), imageStorage, clock, participationRepository);
+                queryRepository, liveReader, imageStorage, clock, participationRepository,
+                new GroupPurchaseCurrentValueReader(liveReader, groupPurchaseRepository, participationRepository));
     }
 
     @Test
