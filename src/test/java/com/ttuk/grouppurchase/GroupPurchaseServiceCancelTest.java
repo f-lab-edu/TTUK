@@ -9,6 +9,7 @@ import com.ttuk.grouppurchase.redis.GroupPurchaseCancelOutcome;
 import com.ttuk.grouppurchase.redis.GroupPurchaseCancelResult;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
 import com.ttuk.member.MemberRepository;
+import com.ttuk.notification.NotificationOutboxWriter;
 import com.ttuk.participation.ParticipationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,7 +56,8 @@ class GroupPurchaseServiceCancelTest {
                 eventPublisher,
                 Clock.fixed(Instant.parse("2026-11-26T03:00:00Z"), ClockConfig.SERVICE_ZONE),
                 groupPurchaseRedisRepository,
-                mock(ParticipationRepository.class));
+                mock(ParticipationRepository.class),
+                mock(NotificationOutboxWriter.class));
 
         GroupPurchase groupPurchase = mock(GroupPurchase.class);
         given(groupPurchase.isSoldBy(SELLER_ID)).willReturn(true);
