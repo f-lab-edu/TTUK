@@ -135,7 +135,7 @@ public class GroupPurchaseSettlementService {
             }
         }
         if (!dbOnly.isEmpty()) {
-            int canceled = participationRepository.cancelJoinedMembers(groupPurchaseId, dbOnly, now);
+            int canceled = participationRepository.cancelJoinedBySystem(groupPurchaseId, dbOnly, now);
             log.warn("정산 대조: Redis에 없는 DB 참여를 CANCELED로 정리함. groupPurchaseId={}, memberIds={}, canceled={}",
                     groupPurchaseId, dbOnly, canceled);
         }

@@ -111,7 +111,7 @@ class SellerGroupPurchaseQueryIntegrationTest {
         join(joined, buyerA, 3);
         join(joined, buyerB, 2);
         join(joined, buyerC, 1);
-        participationRepository.cancelJoined(joined.getId(), buyerB.getId(), now);
+        participationRepository.cancelJoinedByBuyer(joined.getId(), buyerB.getId(), now);
 
         List<JoinedQuantity> result = participationRepository.sumJoinedQuantities(
                 List.of(joined.getId(), empty.getId()));

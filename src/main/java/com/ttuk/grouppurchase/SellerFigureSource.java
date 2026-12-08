@@ -1,6 +1,4 @@
-package com.ttuk.grouppurchase.dto;
-
-import com.ttuk.grouppurchase.GroupPurchaseStatus;
+package com.ttuk.grouppurchase;
 
 import java.time.LocalDateTime;
 
