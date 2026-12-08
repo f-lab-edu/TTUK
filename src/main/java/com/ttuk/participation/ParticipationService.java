@@ -92,7 +92,7 @@ public class ParticipationService {
     // Redis에서는 이미 빠졌으므로 취소를 다시 요청하면 NOT_JOINED 경로에서 DB가 마무리되고,
     // 다시 요청하지 않아도 정산 때 Redis 참여자와 DB JOINED를 대조해 정리된다.
     private void cancelJoinedParticipation(Long groupPurchaseId, Long memberId, LocalDateTime now) {
-        if (participationRepository.cancelJoined(groupPurchaseId, memberId, now) == 0) {
+        if (participationRepository.cancelJoinedByBuyer(groupPurchaseId, memberId, now) == 0) {
             log.warn("참여 취소: Redis에서는 취소됐지만 DB에 JOINED 참여가 없음. "
                     + "참여 저장이 끝나기 전에 취소가 들어온 경우일 수 있으며, 재요청이나 정산 대조로 정리됨. "
                     + "groupPurchaseId={}, memberId={}", groupPurchaseId, memberId);
@@ -100,7 +100,7 @@ public class ParticipationService {
     }
 
     private void finishPendingCancel(Long groupPurchaseId, Long memberId, LocalDateTime now) {
-        if (participationRepository.cancelJoined(groupPurchaseId, memberId, now) == 0) {
+        if (participationRepository.cancelJoinedByBuyer(groupPurchaseId, memberId, now) == 0) {
             throw new BusinessException(ErrorCode.NOT_JOINED);
         }
         log.info("참여 취소: Redis에서 이미 빠진 참여의 DB 기록을 마무리함. groupPurchaseId={}, memberId={}", groupPurchaseId, memberId);
