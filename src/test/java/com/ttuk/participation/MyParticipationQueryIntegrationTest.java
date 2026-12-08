@@ -95,13 +95,13 @@ class MyParticipationQueryIntegrationTest {
         GroupPurchase closedAfterLeave = save(now.minusDays(1));
 
         Participation left = join(open, buyerA);
-        participationRepository.cancelJoined(open.getId(), buyerA.getId(), now);
+        participationRepository.cancelJoinedByBuyer(open.getId(), buyerA.getId(), now);
         Participation rejoined = join(open, buyerA);
         Participation waiting = join(pending, buyerA);
         Participation confirmed = join(closed, buyerA);
         Participation sellerCanceled = join(canceledBySeller, buyerA);
         Participation leftBeforeClose = join(closedAfterLeave, buyerA);
-        participationRepository.cancelJoined(closedAfterLeave.getId(), buyerA.getId(), now);
+        participationRepository.cancelJoinedByBuyer(closedAfterLeave.getId(), buyerA.getId(), now);
 
         changeStatus(closed.getId(), GroupPurchaseStatus.CLOSED);
         changeStatus(canceledBySeller.getId(), GroupPurchaseStatus.CANCELED);
@@ -163,7 +163,12 @@ class MyParticipationQueryIntegrationTest {
     }
 
     private void changeStatus(Long groupPurchaseId, GroupPurchaseStatus status) {
-        jdbcTemplate.update("update group_purchase set status = ? where id = ?",
+        jdbcTemplate.update("""
+                        update group_purchase
+                           set status = ?, final_headcount = 0, final_price = base_price
+                         where id = ?
+                        """,
                 status.name(), groupPurchaseId);
     }
+
 }
