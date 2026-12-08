@@ -26,7 +26,7 @@ public interface  ParticipationRepository extends JpaRepository<Participation, L
                and p.member.id = :memberId
                and p.status = com.ttuk.participation.ParticipationStatus.JOINED
             """)
-    int cancelJoined(@Param("groupPurchaseId") Long groupPurchaseId,
+    int cancelJoinedByBuyer(@Param("groupPurchaseId") Long groupPurchaseId,
                      @Param("memberId") Long memberId,
                      @Param("now") LocalDateTime now);
 
@@ -68,7 +68,7 @@ public interface  ParticipationRepository extends JpaRepository<Participation, L
                and p.member.id in :memberIds
                and p.status = com.ttuk.participation.ParticipationStatus.JOINED
             """)
-    int cancelJoinedMembers(@Param("groupPurchaseId") Long groupPurchaseId,
+    int cancelJoinedBySystem(@Param("groupPurchaseId") Long groupPurchaseId,
                             @Param("memberIds") Collection<Long> memberIds,
                             @Param("now") LocalDateTime now);
 
