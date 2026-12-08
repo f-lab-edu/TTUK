@@ -127,16 +127,19 @@ public class GroupPurchaseDetailIntegrationTest {
     @DisplayName("마감·취소된 공동구매도 상세는 열리고 상태가 그대로 내려간다")
     void detail_closedOrCanceled(GroupPurchaseStatus status) throws Exception {
         GroupPurchase groupPurchase = saveGroupPurchase(LocalDateTime.now(clock).plusDays(3).withNano(0));
-        jdbcTemplate.update("UPDATE group_purchase SET status = ? WHERE id = ?",
-                status.name(), groupPurchase.getId());
+        jdbcTemplate.update("""
+                        UPDATE group_purchase
+                           SET status = ?, final_headcount = ?, final_price = ?
+                         WHERE id = ?
+                        """,
+                status.name(), 0, 3000, groupPurchase.getId());
 
         mockMvc.perform(get("/api/group-purchases/{id}", groupPurchase.getId())
                         .cookie(buyerCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value(status.name()))
-                .andExpect(jsonPath("$.data.status").value(status.name()))
                 .andExpect(jsonPath("$.data.nextDiscountIn").value(nullValue()))
-                .andExpect(jsonPath("$.data.nextPrice").value(nullValue()));;
+                .andExpect(jsonPath("$.data.nextPrice").value(nullValue()));
     }
 
     private GroupPurchase saveGroupPurchase(LocalDateTime closeAt) {
