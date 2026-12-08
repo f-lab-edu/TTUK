@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -38,8 +39,13 @@ class GroupPurchaseBroadcastStateRedisIntegrationTest {
 
     @AfterEach
     void cleanUp() {
-        Set<String> keys = redisTemplate.keys("group_purchase:*");
-        redisTemplate.delete(keys);
+        redisTemplate.delete(List.of(
+                GroupPurchaseRedisKeys.meta(GROUP_PURCHASE_ID),
+                GroupPurchaseRedisKeys.headcount(GROUP_PURCHASE_ID),
+                GroupPurchaseRedisKeys.price(GROUP_PURCHASE_ID),
+                GroupPurchaseRedisKeys.participants(GROUP_PURCHASE_ID),
+                GroupPurchaseRedisKeys.status(GROUP_PURCHASE_ID),
+                GroupPurchaseRedisKeys.version(GROUP_PURCHASE_ID)));
     }
 
     @Test

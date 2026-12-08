@@ -1,6 +1,7 @@
 package com.ttuk.participation;
 
 import com.ttuk.global.response.PageResponse;
+import com.ttuk.grouppurchase.GroupPurchaseCurrentValueReader;
 import com.ttuk.grouppurchase.GroupPurchaseStatus;
 import com.ttuk.grouppurchase.redis.GroupPurchaseLiveReader;
 import com.ttuk.grouppurchase.redis.GroupPurchaseLiveValue;
@@ -23,7 +24,7 @@ import java.util.Map;
 public class ParticipationQueryService {
 
     private final ParticipationQueryRepository queryRepository;
-    private final GroupPurchaseLiveReader liveReader;
+    private final GroupPurchaseCurrentValueReader currentValueReader;
     private final Clock clock;
 
     public PageResponse<MyParticipationResponse> findMyList(Long memberId, MyParticipationListRequest request) {
@@ -36,7 +37,7 @@ public class ParticipationQueryService {
         for (MyParticipationRow row : rows) {
             if(needsLivePrice(row)) liveIds.add(row.groupPurchaseId());
         }
-        Map<Long, GroupPurchaseLiveValue> liveValues = liveReader.findLiveValues(liveIds);
+        Map<Long, GroupPurchaseLiveValue> liveValues = currentValueReader.findCurrentValues(liveIds);
 
         List<MyParticipationResponse> content = new ArrayList<>(rows.size());
         for (MyParticipationRow row : rows) {
