@@ -30,6 +30,10 @@ spring:
       encoding: UTF-8
   cache:
     type: redis
+  task:
+    scheduling:
+      pool:
+        size: 2
   servlet:
     multipart:
       max-file-size: 6MB
