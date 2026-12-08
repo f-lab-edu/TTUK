@@ -32,6 +32,7 @@ public class GroupPurchaseQueryService {
     private final S3ImageStorage imageStorage;
     private final Clock clock;
     private final ParticipationRepository participationRepository;
+    private final GroupPurchaseCurrentValueReader currentValueReader;
 
     public PageResponse<GroupPurchaseSummaryResponse> findOpenList(GroupPurchaseListRequest request) {
         LocalDateTime now = LocalDateTime.now(clock);
@@ -113,9 +114,13 @@ public class GroupPurchaseQueryService {
             throw new BusinessException(ErrorCode.NOT_GROUP_PURCHASE_OWNER);
         }
 
-        SellerFigures figures = findSellerFigures(List.of(row), now).get(row.groupPurchaseId());
+        SellerFigures figures = findSellerFigure(row, now);
         return SellerGroupPurchaseDetailResponse.of(row, figures);
 
+    }
+
+    private SellerFigures findSellerFigure(SellerFigureSource source, LocalDateTime now) {
+        return findSellerFigures(List.of(source), now).get(source.groupPurchaseId());
     }
 
     private Optional<NextDiscount> findNextDiscount(GroupPurchaseDetailRow row,
@@ -142,7 +147,7 @@ public class GroupPurchaseQueryService {
             }
         }
 
-        Map<Long, GroupPurchaseLiveValue> liveValues = liveReader.findLiveValues(openIds);
+        Map<Long, GroupPurchaseLiveValue> liveValues = currentValueReader.findCurrentValues(openIds);
         Map<Long, Long> quantities = findJoinedQuantities(soldIds);
 
         Map<Long, SellerFigures> figures = new HashMap<>();
