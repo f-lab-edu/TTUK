@@ -22,6 +22,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 
 @ExtendWith(MockitoExtension.class)
 class GroupPurchaseQueryServiceTest {
@@ -75,7 +76,7 @@ class GroupPurchaseQueryServiceTest {
     void findDetail_redisFailure() {
         GroupPurchaseDetailRow row = new GroupPurchaseDetailRow(
                 12L, "대파 한 단", "진도 대파", "단", "신선식품", "진도농장",
-                3000, 2500, DiscountType.RATE, 5, 10, 50, NOW.plusDays(1), GroupPurchaseStatus.OPEN);
+                3000, 2500, DiscountType.RATE, 5, 10, 50, NOW.plusDays(1), GroupPurchaseStatus.OPEN, null, null);
         given(queryRepository.findDetail(12L)).willReturn(Optional.of(row));
         given(queryRepository.findImageKeys(12L)).willReturn(List.of());
         given(redisRepository.findLiveDetail(12L, 7L))
@@ -87,6 +88,27 @@ class GroupPurchaseQueryServiceTest {
         assertThat(response.currentPrice()).isEqualTo(3000);
         assertThat(response.status()).isEqualTo(GroupPurchaseStatus.OPEN);
         assertThat(response.joined()).isFalse();
+    }
+
+    @Test
+    @DisplayName("정산으로 끝난 공동구매는 Redis를 읽지 않고 DB의 최종 인원·단가와 참여 기록으로 응답한다")
+    void findDetail_finished_usesFinalFigures() {
+        GroupPurchaseDetailRow row = new GroupPurchaseDetailRow(
+                12L, "대파 한 단", "진도 대파", "단", "신선식품", "진도농장",
+                3000, 2500, DiscountType.RATE, 5, 10, 50, NOW.minusDays(2), GroupPurchaseStatus.CLOSED, 32, 2550);
+        given(queryRepository.findDetail(12L)).willReturn(Optional.of(row));
+        given(queryRepository.findImageKeys(12L)).willReturn(List.of());
+        given(participationRepository.existsJoined(12L, 7L)).willReturn(true);
+
+        GroupPurchaseDetailResponse response = queryService.findDetail(12L, 7L);
+
+        assertThat(response.currentHeadcount()).isEqualTo(32);
+        assertThat(response.currentPrice()).isEqualTo(2550);
+        assertThat(response.status()).isEqualTo(GroupPurchaseStatus.CLOSED);
+        assertThat(response.nextDiscountIn()).isNull();
+        assertThat(response.nextPrice()).isNull();
+        assertThat(response.joined()).isTrue();
+        then(redisRepository).shouldHaveNoInteractions();
     }
 
 }
