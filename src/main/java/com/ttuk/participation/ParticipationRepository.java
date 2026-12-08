@@ -1,5 +1,6 @@
 package com.ttuk.participation;
 
+import com.ttuk.participation.dto.JoinedHeadcount;
 import com.ttuk.participation.dto.JoinedQuantity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -80,5 +81,14 @@ public interface  ParticipationRepository extends JpaRepository<Participation, L
              group by p.groupPurchase.id
             """)
     List<JoinedQuantity> sumJoinedQuantities(@Param("groupPurchaseIds") Collection<Long> groupPurchaseIds);
+
+    @Query("""
+            select new com.ttuk.participation.dto.JoinedHeadcount(p.groupPurchase.id, count(p))
+              from Participation p
+             where p.groupPurchase.id in :groupPurchaseIds
+               and p.status = com.ttuk.participation.ParticipationStatus.JOINED
+             group by p.groupPurchase.id
+            """)
+    List<JoinedHeadcount> countJoinedHeadcounts(@Param("groupPurchaseIds") Collection<Long> groupPurchaseIds);
 
 }
