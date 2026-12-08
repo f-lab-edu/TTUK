@@ -1,10 +1,12 @@
 package com.ttuk.grouppurchase;
 
+import com.ttuk.grouppurchase.event.GroupPurchaseChangedEvent;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
 import com.ttuk.grouppurchase.redis.SettlementSnapshot;
 import com.ttuk.participation.ParticipationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,6 +32,7 @@ public class GroupPurchaseSettlementService {
     private final GroupPurchaseRedisRepository groupPurchaseRedisRepository;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
     // 정원을 채운 참여 직후에 부른다. DB의 JOINED 수가 정원보다 적으면
     // 다른 참여자의 저장이 아직 끝나지 않은 것이므로 정산하지 않고 스케줄러에 맡긴다.
@@ -118,6 +121,7 @@ public class GroupPurchaseSettlementService {
                 return;
             }
             reconcile(groupPurchaseId, snapshot.participantIds(), now);
+            eventPublisher.publishEvent(new GroupPurchaseChangedEvent(groupPurchaseId, GroupPurchaseChangeType.CLOSED));
         });
     }
 
@@ -160,6 +164,7 @@ public class GroupPurchaseSettlementService {
             if (groupPurchaseRepository.closeOpen(groupPurchaseId, headcount, price, now) == 1) {
                 log.warn("정산: Redis 키가 없어 DB 기준으로 마감함. groupPurchaseId={}, headcount={}, price={}",
                         groupPurchaseId, headcount, price);
+                eventPublisher.publishEvent(new GroupPurchaseChangedEvent(groupPurchaseId, GroupPurchaseChangeType.CLOSED));
             }
         });
     }

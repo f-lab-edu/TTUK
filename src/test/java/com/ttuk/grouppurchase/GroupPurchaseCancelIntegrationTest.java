@@ -2,6 +2,7 @@ package com.ttuk.grouppurchase;
 
 import com.ttuk.category.Category;
 import com.ttuk.category.CategoryRepository;
+import com.ttuk.grouppurchase.event.GroupPurchaseChangedEvent;
 import com.ttuk.grouppurchase.event.GroupPurchaseCreatedEvent;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisKeys;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
@@ -24,6 +25,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -40,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
+@RecordApplicationEvents
 class GroupPurchaseCancelIntegrationTest {
 
     private static final String PASSWORD = "a123456789";
@@ -68,6 +72,8 @@ class GroupPurchaseCancelIntegrationTest {
     PasswordEncoder passwordEncoder;
     @Autowired
     Clock clock;
+    @Autowired
+    ApplicationEvents events;
 
     private Member seller;
     private Member buyer1;
@@ -103,6 +109,7 @@ class GroupPurchaseCancelIntegrationTest {
         Long id = openGroupPurchase(50);
         participationService.join(id, buyer1.getId(), 1);
         participationService.join(id, buyer2.getId(), 3);
+        events.clear();
 
         cancel(id, sellerCookie)
                 .andExpect(status().isOk())
@@ -121,6 +128,8 @@ class GroupPurchaseCancelIntegrationTest {
         assertThat(row.get("closed_at")).isNull();
         assertThat(joinedCount(id)).isEqualTo(2);
         assertThat(redisStatus(id)).isEqualTo("CANCELED");
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.CANCELED));
 
     }
 
@@ -131,6 +140,7 @@ class GroupPurchaseCancelIntegrationTest {
         Long id = openGroupPurchase(50);
         participationService.join(id, buyer1.getId(), 1);
         groupPurchaseRedisRepository.cancelGroupPurchase(id);
+        events.clear();
 
         cancel(id, sellerCookie)
                 .andExpect(status().isOk())
@@ -139,6 +149,8 @@ class GroupPurchaseCancelIntegrationTest {
         Map<String, Object> row = groupPurchaseRow(id);
         assertThat(row.get("status")).isEqualTo("CANCELED");
         assertThat(row.get("final_headcount")).isEqualTo(1);
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.CANCELED));
 
     }
 
@@ -150,6 +162,7 @@ class GroupPurchaseCancelIntegrationTest {
         participationService.join(id, buyer1.getId(), 1);
         participationService.join(id, buyer2.getId(), 3);
         redisTemplate.delete(redisTemplate.keys("group_purchase:*"));
+        events.clear();
 
         cancel(id, sellerCookie)
                 .andExpect(status().isOk())
@@ -160,6 +173,8 @@ class GroupPurchaseCancelIntegrationTest {
         assertThat(row.get("final_headcount")).isEqualTo(2);
         assertThat(row.get("final_price")).isEqualTo(2850);
         assertThat(redisStatus(id)).isEqualTo("CANCELED");
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.CANCELED));
 
     }
 
@@ -169,10 +184,12 @@ class GroupPurchaseCancelIntegrationTest {
 
         Long id = openGroupPurchase(1);
         participationService.join(id, buyer1.getId(), 1);
+        events.clear();
 
         cancel(id, sellerCookie)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("GROUP_PURCHASE_NOT_OPEN"));
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
 
     }
 
@@ -187,6 +204,7 @@ class GroupPurchaseCancelIntegrationTest {
                 .andExpect(jsonPath("$.error.code").value("NOT_GROUP_PURCHASE_OWNER"));
 
         assertThat(redisStatus(id)).isEqualTo("OPEN");
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
 
     }
 

@@ -10,6 +10,7 @@ import com.ttuk.grouppurchase.dto.GroupPurchaseCancelRequest;
 import com.ttuk.grouppurchase.dto.GroupPurchaseCancelResponse;
 import com.ttuk.grouppurchase.dto.GroupPurchaseCreateRequest;
 import com.ttuk.grouppurchase.dto.GroupPurchaseCreateResponse;
+import com.ttuk.grouppurchase.event.GroupPurchaseChangedEvent;
 import com.ttuk.grouppurchase.event.GroupPurchaseCreatedEvent;
 import com.ttuk.grouppurchase.redis.GroupPurchaseCancelOutcome;
 import com.ttuk.grouppurchase.redis.GroupPurchaseCancelResult;
@@ -203,6 +204,7 @@ public class GroupPurchaseService {
             throw new BusinessException(ErrorCode.GROUP_PURCHASE_NOT_OPEN);
         }
 
+        eventPublisher.publishEvent(new GroupPurchaseChangedEvent(groupPurchaseId, GroupPurchaseChangeType.CANCELED));
         return cancelResponse(groupPurchaseId, reason, result, now);
 
     }
@@ -213,6 +215,7 @@ public class GroupPurchaseService {
             throw new BusinessException(ErrorCode.GROUP_PURCHASE_NOT_OPEN);
         }
         log.info("판매자 취소: Redis에서 이미 취소된 공동구매의 DB 기록을 마무리함. groupPurchaseId={}", groupPurchaseId);
+        eventPublisher.publishEvent(new GroupPurchaseChangedEvent(groupPurchaseId, GroupPurchaseChangeType.CANCELED));
         return cancelResponse(groupPurchaseId, reason, result, now);
 
     }
