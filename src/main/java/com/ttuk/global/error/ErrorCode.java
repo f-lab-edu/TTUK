@@ -43,6 +43,12 @@ public enum ErrorCode {
 
     NOT_GROUP_PURCHASE_OWNER(HttpStatus.FORBIDDEN, "본인이 등록한 공동구매가 아닙니다."),
 
+    // 알림
+    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
+    NOT_NOTIFICATION_OWNER(HttpStatus.FORBIDDEN, "본인이 받은 알림이 아닙니다."),
+
+    ;
+
     ;
 
     private final HttpStatus status;
