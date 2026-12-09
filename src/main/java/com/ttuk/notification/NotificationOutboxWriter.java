@@ -30,5 +30,20 @@ public class NotificationOutboxWriter {
 
     }
 
+    // 판매자 취소로 공동구매를 CANCELED로 바꾸는 트랜잭션 안에서만 부른다. 같은 트랜잭션이어야 취소가 저장되면 알림 기록도 반드시 남고,
+    // 롤백되면 함께 사라진다. 이벤트는 커밋된 뒤에 "바로 보내기"로 처리된다.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveGroupPurchaseCanceled(GroupPurchase groupPurchase, String reason){
+
+        String payload = jsonMapper.writeValueAsString(new GroupPurchaseCanceledPayload(groupPurchase.getTitle(), reason));
+        NotificationOutbox outbox = outboxRepository.save(NotificationOutbox.builder()
+                .groupPurchase(groupPurchase)
+                .type(NotificationType.GROUP_PURCHASE_CANCELED)
+                .payload(payload)
+                .build());
+        eventPublisher.publishEvent(NotificationOutboxMessage.from(outbox));
+
+    }
+
 
 }

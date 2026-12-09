@@ -96,8 +96,8 @@ public class GroupPurchaseService {
         }
 
         return switch (result.outcome()) {
-            case CANCELED -> saveCanceled(groupPurchaseId, request.reason(), result, now);
-            case ALREADY_CANCELED -> finishPendingCancel(groupPurchaseId, request.reason(), result, now);
+            case CANCELED -> saveCanceled(groupPurchase, request.reason(), result, now);
+            case ALREADY_CANCELED -> finishPendingCancel(groupPurchase, request.reason(), result, now);
             case NOT_OPEN -> throw new BusinessException(ErrorCode.GROUP_PURCHASE_NOT_OPEN);
             case INVALID_STATE -> throw new IllegalStateException(
                     "Redis 인원·단가 값이 올바르지 않습니다. groupPurchaseId=" + groupPurchaseId);
@@ -187,15 +187,16 @@ public class GroupPurchaseService {
 
     }
 
-    // reopen은 cancelOpen이 예외로 실패해 DB가 OPEN으로 남았을 때만 한다.
+    // reopen은 DB 취소가 예외로 실패해(아웃박스 저장 실패 포함, 둘은 한 트랜잭션이라 함께 롤백됨) DB가 OPEN으로 남았을 때만 한다.
     // 0행이면 그 순간 DB가 이미 OPEN이 아니라는 뜻(다른 취소 요청이 먼저 마무리함)이라,
     // Redis를 되돌리면 DB는 CANCELED인데 Redis는 OPEN이 되어 취소된 공동구매가 참여를 받게 된다.
-    private GroupPurchaseCancelResponse saveCanceled(Long groupPurchaseId, String reason, GroupPurchaseCancelResult result, LocalDateTime now) {
+    private GroupPurchaseCancelResponse saveCanceled(GroupPurchase groupPurchase, String reason, GroupPurchaseCancelResult result, LocalDateTime now) {
 
+        Long groupPurchaseId = groupPurchase.getId();
         int updated;
 
         try {
-            updated = groupPurchaseRepository.cancelOpen(groupPurchaseId, reason, result.headcount(), result.price(), now);
+            updated = cancelAndRecordNotification(groupPurchase, reason, result, now);
         } catch (RuntimeException e) {
             reopenRedis(groupPurchaseId, e);
             throw e;
@@ -212,14 +213,29 @@ public class GroupPurchaseService {
 
     }
 
-    private GroupPurchaseCancelResponse finishPendingCancel(Long groupPurchaseId, String reason, GroupPurchaseCancelResult result, LocalDateTime now) {
+    private GroupPurchaseCancelResponse finishPendingCancel(GroupPurchase groupPurchase, String reason, GroupPurchaseCancelResult result, LocalDateTime now) {
 
-        if(groupPurchaseRepository.cancelOpen(groupPurchaseId, reason, result.headcount(), result.price(), now) == 0){
+        Long groupPurchaseId = groupPurchase.getId();
+        if(cancelAndRecordNotification(groupPurchase, reason, result, now) == 0){
             throw new BusinessException(ErrorCode.GROUP_PURCHASE_NOT_OPEN);
         }
         log.info("판매자 취소: Redis에서 이미 취소된 공동구매의 DB 기록을 마무리함. groupPurchaseId={}", groupPurchaseId);
         eventPublisher.publishEvent(new GroupPurchaseChangedEvent(groupPurchaseId, GroupPurchaseChangeType.CANCELED));
         return cancelResponse(groupPurchaseId, reason, result, now);
+
+    }
+
+    // DB 취소와 알림 아웃박스를 한 트랜잭션으로 묶는다. 둘 다 저장되거나 둘 다 롤백된다.
+    // 0행이면 다른 요청이 먼저 취소를 마무리하며 아웃박스를 남겼으므로 여기서는 남기지 않는다(알림 중복 방지).
+    private int cancelAndRecordNotification(GroupPurchase groupPurchase, String reason, GroupPurchaseCancelResult result, LocalDateTime now) {
+
+        return transactionTemplate.execute(status -> {
+            int updated = groupPurchaseRepository.cancelOpen(groupPurchase.getId(), reason, result.headcount(), result.price(), now);
+            if (updated == 1) {
+                notificationOutboxWriter.saveGroupPurchaseCanceled(groupPurchase, reason);
+            }
+            return updated;
+        });
 
     }
 
