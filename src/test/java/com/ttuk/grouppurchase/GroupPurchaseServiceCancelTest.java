@@ -15,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -27,8 +29,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
@@ -41,6 +42,8 @@ class GroupPurchaseServiceCancelTest {
     private final GroupPurchaseRepository groupPurchaseRepository = mock(GroupPurchaseRepository.class);
     private final GroupPurchaseRedisRepository groupPurchaseRedisRepository = mock(GroupPurchaseRedisRepository.class);
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
+    private final NotificationOutboxWriter notificationOutboxWriter = mock(NotificationOutboxWriter.class);
     private GroupPurchaseService groupPurchaseService;
 
     @BeforeEach
@@ -52,14 +55,21 @@ class GroupPurchaseServiceCancelTest {
                 mock(MemberRepository.class),
                 mock(GroupPurchaseImageValidator.class),
                 mock(S3ImageStorage.class),
-                mock(TransactionTemplate.class),
+                transactionTemplate,
                 eventPublisher,
                 Clock.fixed(Instant.parse("2026-11-26T03:00:00Z"), ClockConfig.SERVICE_ZONE),
                 groupPurchaseRedisRepository,
                 mock(ParticipationRepository.class),
-                mock(NotificationOutboxWriter.class));
+                notificationOutboxWriter);
+
+        // 받은 콜백을 그대로 실행한다. 실제 커밋·롤백은 통합 테스트의 몫이고, 여기서는 예외가 밖으로 나오는지만 본다.
+        given(transactionTemplate.execute(any())).willAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(mock(TransactionStatus.class));
+        });
 
         GroupPurchase groupPurchase = mock(GroupPurchase.class);
+        given(groupPurchase.getId()).willReturn(GROUP_PURCHASE_ID);
         given(groupPurchase.isSoldBy(SELLER_ID)).willReturn(true);
         given(groupPurchase.getStatus()).willReturn(GroupPurchaseStatus.OPEN);
         given(groupPurchaseRepository.findById(GROUP_PURCHASE_ID)).willReturn(Optional.of(groupPurchase));
@@ -78,6 +88,7 @@ class GroupPurchaseServiceCancelTest {
 
         then(groupPurchaseRedisRepository).should(never()).reopenGroupPurchase(anyLong());
         then(eventPublisher).shouldHaveNoInteractions();
+        then(notificationOutboxWriter).shouldHaveNoInteractions();
     }
 
     @Test
@@ -93,4 +104,21 @@ class GroupPurchaseServiceCancelTest {
         then(groupPurchaseRedisRepository).should().reopenGroupPurchase(GROUP_PURCHASE_ID);
         then(eventPublisher).shouldHaveNoInteractions();
     }
+
+    @Test
+    @DisplayName("알림 아웃박스 저장이 예외로 실패하면 DB 취소도 함께 롤백되므로 Redis를 OPEN으로 되돌린다")
+    void cancel_outboxFailure_reopens() {
+        given(groupPurchaseRepository.cancelOpen(eq(GROUP_PURCHASE_ID), anyString(), anyInt(), anyInt(), any()))
+                .willReturn(1);
+        willThrow(new IllegalStateException("아웃박스 저장 실패"))
+                .given(notificationOutboxWriter).saveGroupPurchaseCanceled(any(GroupPurchase.class), eq(REASON));
+        given(groupPurchaseRedisRepository.reopenGroupPurchase(GROUP_PURCHASE_ID)).willReturn(true);
+
+        assertThatThrownBy(() -> groupPurchaseService.cancel(SELLER_ID, GROUP_PURCHASE_ID, new GroupPurchaseCancelRequest(REASON)))
+                .isInstanceOf(IllegalStateException.class);
+
+        then(groupPurchaseRedisRepository).should().reopenGroupPurchase(GROUP_PURCHASE_ID);
+        then(eventPublisher).shouldHaveNoInteractions();
+    }
+
 }

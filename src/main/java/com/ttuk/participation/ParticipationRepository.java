@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Limit;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -90,5 +91,18 @@ public interface  ParticipationRepository extends JpaRepository<Participation, L
              group by p.groupPurchase.id
             """)
     List<JoinedHeadcount> countJoinedHeadcounts(@Param("groupPurchaseIds") Collection<Long> groupPurchaseIds);
+
+    // uk_participation_joined_member(group_purchase_id, joined_member_id)로 찾는다.
+    // joined_member_id는 JOINED일 때만 값이 있어 취소한 참여(NULL)는 > 비교에서 빠지고, 조건·정렬·끊기를 인덱스 하나로 처리한다.
+    @Query("""
+            select p.joinedMemberId
+              from Participation p
+             where p.groupPurchase.id = :groupPurchaseId
+               and p.joinedMemberId > :afterMemberId
+             order by p.joinedMemberId
+            """)
+    List<Long> findJoinedMemberIdsAfter(@Param("groupPurchaseId") Long groupPurchaseId,
+                                        @Param("afterMemberId") long afterMemberId,
+                                        Limit limit);
 
 }

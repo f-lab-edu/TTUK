@@ -5,6 +5,7 @@ import com.ttuk.category.MemberCategoryRepository;
 import com.ttuk.category.dto.CategorySubscriber;
 import com.ttuk.category.dto.CategorySummaries;
 import com.ttuk.category.dto.CategorySummary;
+import com.ttuk.participation.ParticipationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,8 @@ class NotificationProcessorTest {
     private final CategoryReader categoryReader = mock(CategoryReader.class);
     private final NotificationWriter notificationWriter = mock(NotificationWriter.class);
     private final NotificationProcessor processor = new NotificationProcessor(
-            memberCategoryRepository, categoryReader, notificationWriter, JsonMapper.builder().build());
+            memberCategoryRepository, categoryReader, notificationWriter, JsonMapper.builder().build(),
+            mock(ParticipationRepository.class));
 
     @BeforeEach
     void setUp() {
