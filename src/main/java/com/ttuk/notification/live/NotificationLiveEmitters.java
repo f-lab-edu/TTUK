@@ -20,9 +20,31 @@ import java.util.concurrent.CopyOnWriteArraySet;
 @Component
 public class NotificationLiveEmitters implements SseHeartbeatTarget {
 
+    public static final String NOTIFICATION_EVENT = "notification";
     private static final String HEARTBEAT_COMMENT = "keep-alive";
     static final int MAX_CONNECTIONS_PER_MEMBER = 5;
     private final Map<Long, Set<SseEmitter>> emitters = new ConcurrentHashMap<>();
+
+    // 이벤트 id는 알림 번호다. 같은 알림이 다시 처리돼 한 번 더 와도 화면이 id로 거를 수 있다.
+    public void sendNotification(Long memberId, long notificationId, String data){
+
+        Set<SseEmitter> connected = emitters.get(memberId);
+        if(connected == null){
+            return;
+        }
+        for(SseEmitter emitter : connected){
+            trySend(memberId, emitter, SseEmitter.event()
+                    .name(NOTIFICATION_EVENT)
+                    .id(String.valueOf(notificationId))
+                    .data(data));
+        }
+
+    }
+
+    // 지금 이 서버에 연결된 회원들. 복사본이라 돌려준 뒤 연결이 늘거나 줄어도 영향이 없다.
+    public Set<Long> connectedMemberIds() {
+        return Set.copyOf(emitters.keySet());
+    }
 
     // 완료·타임아웃·오류 콜백은 여기서만 등록한다. 다른 곳에서 콜백을 더 달지 않는다.
     // 연결은 들어온 순서대로 보관한다(CopyOnWriteArraySet). 그래서 맨 앞이 가장 오래된 연결이다.
