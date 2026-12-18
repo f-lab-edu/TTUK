@@ -3,6 +3,10 @@ spring:
     redis:
       timeout: 500ms
       connect-timeout: 1s
+  datasource:
+    hikari:
+      data-source-properties:
+        rewriteBatchedStatements: true
   application:
     name: ttuk
   profiles:
