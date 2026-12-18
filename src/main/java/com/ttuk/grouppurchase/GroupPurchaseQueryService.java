@@ -77,8 +77,22 @@ public class GroupPurchaseQueryService {
         }
 
         GroupPurchaseLiveDetail live = liveReader.findLiveDetail(groupPurchaseId, memberId);
-        int currentHeadcount = live.headcountOrZero();
         GroupPurchaseStatus status = live.statusOr(row.status()).displayedAt(row.closeAt(), now);
+
+        // 최종값이 없는데 Redis 인원·단가도 읽을 수 없으면(정산이 실패 한도에 걸린 채 키가 만료됨, Redis 읽기 실패)
+        // 목록들(GroupPurchaseCurrentValueReader)·정산과 같은 규칙으로 DB의 JOINED 인원과 그 인원의 단가를 쓴다.
+        int currentHeadcount;
+        int currentPrice;
+        boolean joined;
+        if (live.headcount() == null || live.price() == null) {
+            currentHeadcount = Math.toIntExact(participationRepository.countJoined(groupPurchaseId));
+            currentPrice = row.discountPolicy().priceAt(currentHeadcount);
+            joined = participationRepository.existsJoined(groupPurchaseId, memberId);
+        } else {
+            currentHeadcount = live.headcount();
+            currentPrice = live.price();
+            joined = live.joined();
+        }
 
         Optional<NextDiscount> next = findNextDiscount(row, currentHeadcount, status);
         Integer nextDiscountIn = null;
@@ -89,8 +103,8 @@ public class GroupPurchaseQueryService {
         }
 
         return GroupPurchaseDetailResponse.of(
-                row, imageUrls, currentHeadcount, live.priceOr(row.basePrice()),
-                nextDiscountIn, nextPrice, status, live.joined());
+                row, imageUrls, currentHeadcount, currentPrice,
+                nextDiscountIn, nextPrice, status, joined);
     }
 
     public PageResponse<SellerGroupPurchaseResponse> findSellerList(Long sellerId, SellerGroupPurchaseListRequest request) {
