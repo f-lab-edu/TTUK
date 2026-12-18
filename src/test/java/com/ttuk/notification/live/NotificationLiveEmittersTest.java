@@ -80,6 +80,26 @@ class NotificationLiveEmittersTest {
         then(timedOut).should().complete();
     }
 
+    @Test
+    @DisplayName("한 회원의 연결이 한도를 넘으면 가장 오래된 연결을 끊고 목록에서 뺀다")
+    void add_overLimit_closesOldest() throws IOException {
+        SseEmitter oldest = mock(SseEmitter.class);
+        emitters.add(3L, oldest);
+        for (int i = 1; i < NotificationLiveEmitters.MAX_CONNECTIONS_PER_MEMBER; i++) {
+            emitters.add(3L, mock(SseEmitter.class));
+        }
+        then(oldest).should(never()).complete();
+
+        SseEmitter newest = mock(SseEmitter.class);
+        emitters.add(3L, newest);
+        emitters.sendHeartbeat();
+
+        assertThat(emitters.connectionCount(3L)).isEqualTo(NotificationLiveEmitters.MAX_CONNECTIONS_PER_MEMBER);
+        then(oldest).should().complete();
+        then(oldest).should(never()).send(any(SseEventBuilder.class));
+        then(newest).should().send(any(SseEventBuilder.class));
+    }
+
     // 보낸 이벤트를 SSE 글자로 만들어 본다. 주석 줄이면 ":keep-alive"로 시작한다.
     private String sentText(SseEmitter emitter) throws IOException {
         ArgumentCaptor<SseEventBuilder> event = ArgumentCaptor.forClass(SseEventBuilder.class);
