@@ -1,0 +1,85 @@
+package com.ttuk.grouppurchase.live;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEventBuilder;
+
+
+@Slf4j
+@Component
+public class GroupPurchaseLiveEmitters {
+
+    public static final String UPDATE_EVENT = "update";
+    private static final String HEARTBEAT_COMMENT = "keep-alive";
+
+    private final Map<Long, Set<SseEmitter>> emitters = new ConcurrentHashMap<>();
+
+    // 완료·타임아웃·오류 콜백은 여기서만 등록한다. 다른 곳에서 콜백을 더 달지 않는다.
+    public void add(Long groupPurchaseId, SseEmitter emitter) {
+
+        emitters.compute(groupPurchaseId, (id, connected) -> {
+            Set<SseEmitter> result = connected == null ? ConcurrentHashMap.newKeySet() : connected;
+            result.add(emitter);
+            return result;
+        });
+        emitter.onCompletion(() -> remove(groupPurchaseId, emitter));
+        emitter.onTimeout(emitter::complete);
+        emitter.onError(e -> remove(groupPurchaseId, emitter));
+
+    }
+
+    public void sendUpdate(Long groupPurchaseId, long version, String data){
+
+        Set<SseEmitter> connected = emitters.get(groupPurchaseId);
+        if(connected == null){
+            return;
+        }
+        for(SseEmitter emitter : connected){
+            trySend(groupPurchaseId, emitter, SseEmitter.event().name(UPDATE_EVENT).id(String.valueOf(version)).data(data));
+        }
+
+    }
+
+    public void sendHeartbeat(){
+
+        emitters.forEach((groupPurchaseId, connected) -> {
+            for(SseEmitter emitter : connected) {
+                trySend(groupPurchaseId, emitter, SseEmitter.event().comment(HEARTBEAT_COMMENT));
+            }
+        });
+
+    }
+
+    public int connectionCount(Long groupPurchaseId) {
+
+        Set<SseEmitter> connected = emitters.get(groupPurchaseId);
+        return connected == null ? 0 : connected.size();
+
+    }
+
+    // 보내다 IOException이 나면(화면이 떠남) 목록에서만 뺀다. 연결 마무리는 서블릿 컨테이너의 오류 알림을 받은 Spring MVC가 하므로 complete·completeWithError를 부르지 않는다.
+    // IllegalStateException은 이미 끝난 연결에 보냈거나 쓰기 중 다른 오류가 난 경우다.
+    private void trySend(Long groupPurchaseId, SseEmitter emitter, SseEventBuilder event) {
+            try {
+                emitter.send(event);
+            } catch (IOException | IllegalStateException e){
+                remove(groupPurchaseId, emitter);
+                log.debug("실시간 전송 실패로 연결 목록에서 제거. groupPurchaseId={}, reason={}", groupPurchaseId, e.getMessage());
+            }
+    }
+
+    private void remove(Long groupPurchaseId, SseEmitter emitter){
+        emitters.computeIfPresent(groupPurchaseId, (id, connected) -> {
+           connected.remove(emitter);
+           return connected.isEmpty() ? null : connected;
+        });
+    }
+
+
+}
