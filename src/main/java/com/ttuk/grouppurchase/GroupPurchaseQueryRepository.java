@@ -79,7 +79,9 @@ public class GroupPurchaseQueryRepository {
                         groupPurchase.discountStepSize,
                         groupPurchase.maxHeadcount,
                         groupPurchase.closeAt,
-                        groupPurchase.status))
+                        groupPurchase.status,
+                        groupPurchase.finalHeadcount,
+                        groupPurchase.finalPrice))
                 .from(groupPurchase)
                 .join(groupPurchase.category, category)
                 .join(groupPurchase.seller, member)
