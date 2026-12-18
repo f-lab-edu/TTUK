@@ -3,6 +3,7 @@ package com.ttuk.grouppurchase;
 import com.ttuk.member.Member;
 import com.ttuk.member.MemberRepository;
 import com.ttuk.member.MemberRole;
+import com.ttuk.notification.NotificationOutboxRepository;
 import com.ttuk.support.TestcontainersConfig;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +49,8 @@ public class GroupPurchaseCreateIntegrationTest {
     @Autowired
     GroupPurchaseImageRepository groupPurchaseImageRepository;
     @Autowired
+    NotificationOutboxRepository notificationOutboxRepository;
+    @Autowired
     PasswordEncoder passwordEncoder;
     @Autowired
     Clock clock;
@@ -69,6 +72,7 @@ public class GroupPurchaseCreateIntegrationTest {
 
     @AfterEach
     void cleanUp() {
+        notificationOutboxRepository.deleteAll();
         groupPurchaseImageRepository.deleteAll();
         groupPurchaseRepository.deleteAll();
         memberRepository.deleteAll();

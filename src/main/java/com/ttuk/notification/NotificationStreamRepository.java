@@ -21,17 +21,18 @@ public class NotificationStreamRepository {
 
     private final StringRedisTemplate redisTemplate;
 
-    public RecordId addNewGroupPurchase(Long groupPurchaseId, Long categoryId, String title) {
+    // payload는 아웃박스에 저장된 JSON 문자열 그대로 넣는다. 알림 종류마다 다른 값을 이 저장소가 알 필요가 없다.
+    public RecordId add(NotificationOutboxMessage message) {
 
         Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("type", NotificationType.NEW_GROUP_PURCHASE.name());
-        fields.put("groupPurchaseId", String.valueOf(groupPurchaseId));
-        fields.put("categoryId", String.valueOf(categoryId));
-        fields.put("title", title);
+        fields.put("outboxId", String.valueOf(message.outboxId()));
+        fields.put("type", message.type().name());
+        fields.put("groupPurchaseId", String.valueOf(message.groupPurchaseId()));
+        fields.put("payload", message.payload());
 
-        MapRecord<String, String, String> message = StreamRecords.newRecord().in(STREAM_KEY).ofMap(fields);
+        MapRecord<String, String, String> record = StreamRecords.newRecord().in(STREAM_KEY).ofMap(fields);
 
-        return redisTemplate.opsForStream().add(message, XAddOptions.trim(RedisStreamCommands.TrimOptions.maxLen(MAX_LENGTH).approximate()));
+        return redisTemplate.opsForStream().add(record, XAddOptions.trim(RedisStreamCommands.TrimOptions.maxLen(MAX_LENGTH).approximate()));
 
     }
 

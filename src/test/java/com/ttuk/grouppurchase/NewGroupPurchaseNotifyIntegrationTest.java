@@ -3,7 +3,12 @@ package com.ttuk.grouppurchase;
 import com.ttuk.member.Member;
 import com.ttuk.member.MemberRepository;
 import com.ttuk.member.MemberRole;
+import com.ttuk.notification.NotificationOutbox;
+import com.ttuk.notification.NotificationOutboxRepository;
+import com.ttuk.notification.NotificationOutboxStatus;
 import com.ttuk.notification.NotificationStreamRepository;
+import com.ttuk.notification.NotificationType;
+import com.ttuk.support.TestMultipartFiles;
 import com.ttuk.support.TestcontainersConfig;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -20,17 +25,17 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.ttuk.support.TestMultipartFiles;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,12 +53,15 @@ public class NewGroupPurchaseNotifyIntegrationTest {
     @Autowired
     GroupPurchaseRepository groupPurchaseRepository;
     @Autowired
+    GroupPurchaseImageRepository groupPurchaseImageRepository;
+    @Autowired
+    NotificationOutboxRepository notificationOutboxRepository;
+    @Autowired
     StringRedisTemplate redisTemplate;
     @Autowired
     PasswordEncoder passwordEncoder;
-
     @Autowired
-    GroupPurchaseImageRepository groupPurchaseImageRepository;
+    JsonMapper jsonMapper;
 
     @BeforeEach
     void setUp() {
@@ -74,15 +82,15 @@ public class NewGroupPurchaseNotifyIntegrationTest {
         redisTemplate.delete(NotificationStreamRepository.STREAM_KEY);
         Set<String> keys = redisTemplate.keys("group_purchase:*");
         redisTemplate.delete(keys);
+        notificationOutboxRepository.deleteAll();
         groupPurchaseImageRepository.deleteAll();
         groupPurchaseRepository.deleteAll();
         memberRepository.deleteAll();
     }
 
     @Test
-    @DisplayName("등록이 커밋되면 알림 Stream에 새 공동구매 메시지가 1건 추가된다")
-    void create_addsNewGroupPurchaseMessage() throws Exception {
-
+    @DisplayName("등록이 커밋되면 아웃박스가 저장되고, 바로 Stream에 넣은 뒤 PUBLISHED로 표시된다")
+    void create_savesOutboxAndPublishes() throws Exception {
         Cookie sellerCookie = loginAndGetCookie(SELLER_EMAIL);
 
         mockMvc.perform(multipart("/api/group-purchases")
@@ -91,19 +99,31 @@ public class NewGroupPurchaseNotifyIntegrationTest {
                         .cookie(sellerCookie))
                 .andExpect(status().isCreated());
 
-        Long id = groupPurchaseRepository.findAll().get(0).getId();
-        List<MapRecord<String, Object, Object>> messages = redisTemplate.opsForStream().range(NotificationStreamRepository.STREAM_KEY, Range.unbounded());
+        Long groupPurchaseId = groupPurchaseRepository.findAll().get(0).getId();
+        List<NotificationOutbox> outboxes = notificationOutboxRepository.findAll();
+        assertThat(outboxes).hasSize(1);
+        NotificationOutbox outbox = outboxes.get(0);
+        assertThat(outbox.getType()).isEqualTo(NotificationType.NEW_GROUP_PURCHASE);
+        assertThat(outbox.getStatus()).isEqualTo(NotificationOutboxStatus.PUBLISHED);
+        assertThat(outbox.getPublishedAt()).isNotNull();
+        assertNewGroupPurchasePayload(outbox.getPayload());
 
-        assertThat(messages).hasSize(1);
+        List<MapRecord<String, Object, Object>> messages =
+                redisTemplate.opsForStream().range(NotificationStreamRepository.STREAM_KEY, Range.unbounded());
         assertThat(messages).hasSize(1);
         assertThat(messages.get(0).getValue())
+                .containsEntry("outboxId", String.valueOf(outbox.getId()))
                 .containsEntry("type", "NEW_GROUP_PURCHASE")
-                .containsEntry("groupPurchaseId", String.valueOf(id))
-                .containsEntry("categoryId", String.valueOf(FRESH_FOOD_ID))
-                .containsEntry("title", "대파 한 단");
-
+                .containsEntry("groupPurchaseId", String.valueOf(groupPurchaseId));
+        assertNewGroupPurchasePayload((String) messages.get(0).getValue().get("payload"));
     }
 
+    // MySQL JSON 컬럼은 키 순서·공백을 바꿔 돌려줄 수 있어, 문자열 대신 JSON으로 읽어 값을 비교한다.
+    private void assertNewGroupPurchasePayload(String payload) {
+        JsonNode node = jsonMapper.readTree(payload);
+        assertThat(node.get("categoryId").asLong()).isEqualTo(FRESH_FOOD_ID);
+        assertThat(node.get("title").asString()).isEqualTo("대파 한 단");
+    }
 
     private String json(LocalDateTime closeAt) {
         return """
@@ -132,6 +152,5 @@ public class NewGroupPurchaseNotifyIntegrationTest {
                         .content(json))
                 .andReturn().getResponse().getCookie("SESSION");
     }
-
 
 }

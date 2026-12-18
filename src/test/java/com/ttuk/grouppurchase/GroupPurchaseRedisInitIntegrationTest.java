@@ -7,6 +7,7 @@ import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
 import com.ttuk.member.Member;
 import com.ttuk.member.MemberRepository;
 import com.ttuk.member.MemberRole;
+import com.ttuk.notification.NotificationOutboxRepository;
 import com.ttuk.support.TestMultipartFiles;
 import com.ttuk.support.TestcontainersConfig;
 import jakarta.servlet.http.Cookie;
@@ -63,6 +64,8 @@ public class GroupPurchaseRedisInitIntegrationTest {
 
     @Autowired
     GroupPurchaseImageRepository groupPurchaseImageRepository;
+    @Autowired
+    NotificationOutboxRepository notificationOutboxRepository;
 
     @BeforeEach
     void setUp() {
@@ -81,11 +84,11 @@ public class GroupPurchaseRedisInitIntegrationTest {
     void cleanUp() {
         Set<String> keys = redisTemplate.keys("group_purchase:*");
         redisTemplate.delete(keys);
+        notificationOutboxRepository.deleteAll();
         groupPurchaseImageRepository.deleteAll();
         groupPurchaseRepository.deleteAll();
         memberRepository.deleteAll();
     }
-
 
     @Test
     @DisplayName("등록이 커밋되면 Redis에 공동구매 키 4개가 값·만료 시각과 함께 생성된다")
