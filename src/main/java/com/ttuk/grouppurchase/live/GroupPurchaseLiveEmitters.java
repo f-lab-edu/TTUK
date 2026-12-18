@@ -1,5 +1,6 @@
 package com.ttuk.grouppurchase.live;
 
+import com.ttuk.global.sse.SseHeartbeatTarget;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -13,7 +14,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEvent
 
 @Slf4j
 @Component
-public class GroupPurchaseLiveEmitters {
+public class GroupPurchaseLiveEmitters implements SseHeartbeatTarget {
 
     public static final String UPDATE_EVENT = "update";
     private static final String HEARTBEAT_COMMENT = "keep-alive";
@@ -46,6 +47,7 @@ public class GroupPurchaseLiveEmitters {
 
     }
 
+    @Override
     public void sendHeartbeat(){
 
         emitters.forEach((groupPurchaseId, connected) -> {
