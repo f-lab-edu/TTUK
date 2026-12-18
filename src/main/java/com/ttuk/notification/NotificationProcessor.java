@@ -14,6 +14,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +46,7 @@ public class NotificationProcessor {
 
     private void notifySubscribers(NotificationOutboxMessage message) {
 
+        long startedAt = System.nanoTime();
         NewGroupPurchasePayload payload = readNewGroupPurchasePayload(message);
         if (!isStillOpen(message.groupPurchaseId())) {
             log.info("새 공동구매 알림 건너뜀: 이미 취소·마감됨. outboxId={}, groupPurchaseId={}", message.outboxId(), message.groupPurchaseId());
@@ -72,7 +74,9 @@ public class NotificationProcessor {
             afterId = subscribers.getLast().subscriptionId();
         }
 
-        log.info("새 공동구매 알림 저장. outboxId={}, groupPurchaseId={}, count={}", message.outboxId(), message.groupPurchaseId(), savedCount);
+        // 처리 시간은 다시 처리의 MIN_IDLE(5분)보다 충분히 짧아야 한다. 값이 맞는지 이 로그로 확인한다.
+        long elapsedMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
+        log.info("새 공동구매 알림 저장. outboxId={}, groupPurchaseId={}, count={}, elapsedMs={}", message.outboxId(), message.groupPurchaseId(), savedCount, elapsedMs);
 
     }
 
