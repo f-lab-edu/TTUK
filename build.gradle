@@ -25,6 +25,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-cache'
+    implementation 'org.apache.commons:commons-pool2'
     testImplementation 'org.testcontainers:testcontainers-localstack'
 
     // 비밀번호 BCrypt 해시 (Spring Security 전체 대신 암호화 모듈만)
