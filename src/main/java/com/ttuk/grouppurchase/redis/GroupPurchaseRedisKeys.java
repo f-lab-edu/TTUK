@@ -2,6 +2,8 @@ package com.ttuk.grouppurchase.redis;
 
 public final class GroupPurchaseRedisKeys {
 
+    public static final String EVENTS_CHANNEL = "group_purchase:events";
+
     private GroupPurchaseRedisKeys() {
     }
 
