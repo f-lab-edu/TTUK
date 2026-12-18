@@ -130,6 +130,53 @@ class NotificationOutboxRelayIntegrationTest {
         assertThat(streamMessages()).isEmpty();
     }
 
+    @Test
+    @DisplayName("다시 보내기가 실패하면 PENDING으로 두고 실패 횟수를 올리며 다음 시도 시각을 미룬다")
+    void relayPending_failure_recordsRetry() {
+        NotificationOutbox outbox = savePending();
+        ageCreatedAt(outbox, 2);
+        // Stream 키를 문자열로 만들어 XADD가 WRONGTYPE 오류로 실패하게 한다.
+        redisTemplate.opsForValue().set(NotificationStreamRepository.STREAM_KEY, "not-a-stream");
+
+        relay.relayPending();
+
+        assertThat(statusOf(outbox)).isEqualTo("PENDING");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT retry_count FROM notification_outbox WHERE id = ?", Integer.class, outbox.getId()))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT next_retry_at FROM notification_outbox WHERE id = ?", LocalDateTime.class, outbox.getId()))
+                .isAfter(LocalDateTime.now(clock));
+    }
+
+    @Test
+    @DisplayName("다음 시도 시각이 아직 안 된 PENDING은 다시 보내지 않는다")
+    void relayPending_beforeNextRetry() {
+        NotificationOutbox outbox = savePending();
+        ageCreatedAt(outbox, 2);
+        jdbcTemplate.update("UPDATE notification_outbox SET retry_count = 1, next_retry_at = ? WHERE id = ?",
+                LocalDateTime.now(clock).plusMinutes(1), outbox.getId());
+
+        relay.relayPending();
+
+        assertThat(streamMessages()).isEmpty();
+        assertThat(statusOf(outbox)).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("실패 횟수가 한도에 닿은 PENDING은 더 이상 다시 보내지 않는다")
+    void relayPending_retryLimitReached() {
+        NotificationOutbox outbox = savePending();
+        ageCreatedAt(outbox, 2);
+        jdbcTemplate.update("UPDATE notification_outbox SET retry_count = ? WHERE id = ?",
+                NotificationOutboxRelay.MAX_RELAY_FAILURES, outbox.getId());
+
+        relay.relayPending();
+
+        assertThat(streamMessages()).isEmpty();
+        assertThat(statusOf(outbox)).isEqualTo("PENDING");
+    }
+
     private NotificationOutbox savePending() {
         return outboxRepository.save(NotificationOutbox.builder()
                 .groupPurchase(groupPurchase)

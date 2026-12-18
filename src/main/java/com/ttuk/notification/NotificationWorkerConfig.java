@@ -34,7 +34,13 @@ public class NotificationWorkerConfig {
     @Bean
     StreamMessageListenerContainer<String, MapRecord<String, String, String>> notificationStreamContainer(
             RedisConnectionFactory connectionFactory, NotificationStreamGroup streamGroup) {
-        streamGroup.createIfAbsent();
+        // 시작할 때 Redis가 잠깐 꺼져 있어도 서버는 뜨게 한다.
+        // 그룹을 못 만들었으면 읽기가 NOGROUP으로 실패하고, 그때 handleReadError가 다시 만든다.
+        try {
+            streamGroup.createIfAbsent();
+        } catch (RuntimeException e) {
+            log.warn("시작 시 알림 컨슈머 그룹 생성 실패: 읽기에서 NOGROUP이 나면 다시 만듦", e);
+        }
 
         SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("notification-worker-");
         executor.setVirtualThreads(true);
