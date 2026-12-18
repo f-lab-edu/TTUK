@@ -3,9 +3,11 @@ package com.ttuk.participation;
 import com.ttuk.global.error.BusinessException;
 import com.ttuk.global.error.ErrorCode;
 import com.ttuk.grouppurchase.GroupPurchase;
+import com.ttuk.grouppurchase.GroupPurchaseChangeType;
 import com.ttuk.grouppurchase.GroupPurchaseRepository;
 import com.ttuk.grouppurchase.GroupPurchaseSettlementService;
 import com.ttuk.grouppurchase.GroupPurchaseStatus;
+import com.ttuk.grouppurchase.event.GroupPurchaseChangePublisher;
 import com.ttuk.grouppurchase.event.GroupPurchaseCreatedEvent;
 import com.ttuk.grouppurchase.redis.CancelOutcome;
 import com.ttuk.grouppurchase.redis.CancelResult;
@@ -36,6 +38,7 @@ public class ParticipationService {
     private final ParticipationRepository participationRepository;
     private final Clock clock;
     private final GroupPurchaseSettlementService settlementService;
+    private final GroupPurchaseChangePublisher changePublisher;
 
     public ParticipationCreateResponse join(Long groupPurchaseId, Long memberId, int quantity) {
         JoinResult result = groupPurchaseRedisRepository.join(groupPurchaseId, memberId);
@@ -46,6 +49,7 @@ public class ParticipationService {
         return switch (result.outcome()) {
             case JOINED -> {
                 ParticipationCreateResponse response = saveParticipation(groupPurchaseId, memberId, quantity, result);
+                changePublisher.publishChanged(groupPurchaseId, GroupPurchaseChangeType.JOINED);
                 if (result.closed()) {
                     settlementService.settleIfFilled(groupPurchaseId);
                 }
@@ -69,7 +73,10 @@ public class ParticipationService {
         }
 
         switch (result.outcome()) {
-            case CANCELED -> cancelJoinedParticipation(groupPurchaseId, memberId, now);
+            case CANCELED -> {
+                changePublisher.publishChanged(groupPurchaseId, GroupPurchaseChangeType.LEFT);
+                cancelJoinedParticipation(groupPurchaseId, memberId, now);
+            }
             case NOT_JOINED -> finishPendingCancel(groupPurchaseId, memberId, now);
             case NOT_OPEN -> throw new BusinessException(ErrorCode.GROUP_PURCHASE_NOT_OPEN);
             case DEADLINE_PASSED -> throw new BusinessException(ErrorCode.CANCEL_DEADLINE_PASSED);
@@ -146,6 +153,7 @@ public class ParticipationService {
             if (alreadyJoinedInDb(groupPurchaseId, memberId, e)) {
                 log.warn("참여 저장: DB에 이미 JOINED 참여가 있음. Redis 참여자에 빠져 있던 회원으로 보고 Redis는 그대로 둠. "
                         + "groupPurchaseId={}, memberId={}", groupPurchaseId, memberId);
+                changePublisher.publishChanged(groupPurchaseId, GroupPurchaseChangeType.JOINED);
                 throw new BusinessException(ErrorCode.ALREADY_JOINED);
             }
             rollbackRedis(groupPurchaseId, memberId, e);
@@ -167,21 +175,31 @@ public class ParticipationService {
     }
 
     private void rollbackRedis(Long groupPurchaseId, Long memberId, RuntimeException cause) {
+        RollbackJoinOutcome outcome;
         try {
-            RollbackJoinOutcome outcome = groupPurchaseRedisRepository.rollbackJoin(groupPurchaseId, memberId);
-            switch (outcome) {
-                case ROLLED_BACK -> {
-                }
-                case NOTHING_TO_ROLLBACK -> log.warn("참여 보상: 되돌릴 Redis 참여가 없음. groupPurchaseId={}, memberId={}",
-                        groupPurchaseId, memberId);
-                case SETTLED -> log.error("참여 보상 불가: 이미 정산돼 Redis 참여를 되돌리지 않음. "
-                                + "정산 대조에서 DB에 없는 Redis 참여자로 남음. groupPurchaseId={}, memberId={}",
-                        groupPurchaseId, memberId);
-            }
+            outcome = groupPurchaseRedisRepository.rollbackJoin(groupPurchaseId, memberId);
         } catch (RuntimeException rollbackFailure) {
             cause.addSuppressed(rollbackFailure);
             log.error("참여 보상 실패: Redis와 DB가 어긋남. groupPurchaseId={}, memberId={}",
                     groupPurchaseId, memberId, rollbackFailure);
+            return;
+        }
+
+        switch (outcome) {
+            case ROLLED_BACK -> {
+                try {
+                    changePublisher.publishChanged(groupPurchaseId, GroupPurchaseChangeType.JOIN_REVERTED);
+                } catch (RuntimeException broadcastFailure) {
+                    cause.addSuppressed(broadcastFailure);
+                    log.warn("참여 보상 뒤 방송 실패: 보상은 끝남. groupPurchaseId={}, memberId={}",
+                            groupPurchaseId, memberId, broadcastFailure);
+                }
+            }
+            case NOTHING_TO_ROLLBACK -> log.warn("참여 보상: 되돌릴 Redis 참여가 없음. groupPurchaseId={}, memberId={}",
+                    groupPurchaseId, memberId);
+            case SETTLED -> log.error("참여 보상 불가: 이미 정산돼 Redis 참여를 되돌리지 않음. "
+                            + "정산 대조에서 DB에 없는 Redis 참여자로 남음. groupPurchaseId={}, memberId={}",
+                    groupPurchaseId, memberId);
         }
     }
 }

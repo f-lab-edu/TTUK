@@ -4,7 +4,9 @@ import com.ttuk.category.Category;
 import com.ttuk.category.CategoryRepository;
 import com.ttuk.grouppurchase.DiscountType;
 import com.ttuk.grouppurchase.GroupPurchase;
+import com.ttuk.grouppurchase.GroupPurchaseChangeType;
 import com.ttuk.grouppurchase.GroupPurchaseRepository;
+import com.ttuk.grouppurchase.event.GroupPurchaseChangedEvent;
 import com.ttuk.grouppurchase.event.GroupPurchaseCreatedEvent;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisKeys;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
@@ -25,6 +27,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -42,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
+@RecordApplicationEvents
 class ParticipationCancelIntegrationTest {
 
     private static final String PASSWORD = "a123456789";
@@ -69,6 +74,8 @@ class ParticipationCancelIntegrationTest {
     PasswordEncoder passwordEncoder;
     @Autowired
     Clock clock;
+    @Autowired
+    ApplicationEvents events;
 
     private Member seller;
     private Member buyer;
@@ -97,6 +104,7 @@ class ParticipationCancelIntegrationTest {
     void cancel() throws Exception {
         Long id = openGroupPurchase();
         participationService.join(id, buyer.getId(), 2);
+        events.clear();
 
         cancel(id, buyerCookie).andExpect(status().isNoContent());
         Map<String, Object> row = participationRow();
@@ -104,6 +112,8 @@ class ParticipationCancelIntegrationTest {
         assertThat(row.get("canceled_at")).isNotNull();
         assertThat(row.get("canceled_by")).isEqualTo("BUYER");
         assertThat(redisTemplate.opsForValue().get(GroupPurchaseRedisKeys.headcount(id))).isEqualTo("0");
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.LEFT));
 
     }
 
@@ -114,10 +124,12 @@ class ParticipationCancelIntegrationTest {
         Long id = openGroupPurchase();
         participationService.join(id, buyer.getId(), 2);
         groupPurchaseRedisRepository.cancel(id, buyer.getId(), LocalDateTime.now(clock), GroupPurchase.CANCELABLE_BEFORE_CLOSE);
+        events.clear();
         cancel(id, buyerCookie).andExpect(status().isNoContent());
         Map<String, Object> row = participationRow();
         assertThat(row.get("status")).isEqualTo("CANCELED");
         assertThat(row.get("canceled_by")).isEqualTo("BUYER");
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
 
     }
 
@@ -129,6 +141,7 @@ class ParticipationCancelIntegrationTest {
         participationService.join(id, buyer.getId(), 2);
         participationService.join(id, other.getId(), 1);
         redisTemplate.delete(redisTemplate.keys("group_purchase:*"));
+        events.clear();
 
         cancel(id, buyerCookie).andExpect(status().isNoContent());
 
@@ -138,6 +151,8 @@ class ParticipationCancelIntegrationTest {
         assertThat(redisTemplate.opsForValue().get(GroupPurchaseRedisKeys.headcount(id))).isEqualTo("1");
         assertThat(redisTemplate.opsForSet().members(GroupPurchaseRedisKeys.participants(id)))
                 .containsExactly(String.valueOf(other.getId()));
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.LEFT));
     }
 
     @Test
@@ -148,6 +163,8 @@ class ParticipationCancelIntegrationTest {
         cancel(id, buyerCookie)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("NOT_JOINED"));
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
+
     }
 
     @Test

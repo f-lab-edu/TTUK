@@ -2,6 +2,7 @@ package com.ttuk.grouppurchase;
 
 import com.ttuk.category.Category;
 import com.ttuk.category.CategoryRepository;
+import com.ttuk.grouppurchase.event.GroupPurchaseChangedEvent;
 import com.ttuk.grouppurchase.event.GroupPurchaseCreatedEvent;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisKeys;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
@@ -21,6 +22,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -31,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @Import(TestcontainersConfig.class)
+@RecordApplicationEvents
 class GroupPurchaseSettlementIntegrationTest {
 
     private static final long FRESH_FOOD_ID = 1L;
@@ -56,6 +60,8 @@ class GroupPurchaseSettlementIntegrationTest {
     JdbcTemplate jdbcTemplate;
     @Autowired
     Clock clock;
+    @Autowired
+    ApplicationEvents events;
 
     private Member seller;
     private Member buyer1;
@@ -84,6 +90,7 @@ class GroupPurchaseSettlementIntegrationTest {
         participationService.join(id, buyer1.getId(), 1);
         participationService.join(id, buyer2.getId(), 3);
         expireStatus(id);
+        events.clear();
 
         settlementService.settle(id);
 
@@ -94,6 +101,8 @@ class GroupPurchaseSettlementIntegrationTest {
         assertThat(row.get("closed_at")).isNotNull();
         assertThat(participationStatus(buyer1)).isEqualTo("JOINED");
         assertThat(participationStatus(buyer2)).isEqualTo("JOINED");
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.CLOSED));
     }
 
     @Test
@@ -120,12 +129,14 @@ class GroupPurchaseSettlementIntegrationTest {
     void settle_stillOpen() {
         Long id = openGroupPurchase();
         participationService.join(id, buyer1.getId(), 1);
+        events.clear();
 
         settlementService.settle(id);
 
         Map<String, Object> row = groupPurchaseRow(id);
         assertThat(row.get("status")).isEqualTo("OPEN");
         assertThat(row.get("final_headcount")).isNull();
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
     }
 
     @Test
@@ -142,6 +153,8 @@ class GroupPurchaseSettlementIntegrationTest {
         assertThat(row.get("status")).isEqualTo("CLOSED");
         assertThat(row.get("final_headcount")).isEqualTo(2);
         assertThat(row.get("final_price")).isEqualTo(2850);
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(groupPurchase.getId(), GroupPurchaseChangeType.CLOSED));
     }
 
     @Test
@@ -150,6 +163,7 @@ class GroupPurchaseSettlementIntegrationTest {
         Long id = openGroupPurchase();
         participationService.join(id, buyer1.getId(), 1);
         redisTemplate.opsForValue().set(GroupPurchaseRedisKeys.status(id), "CANCELED");
+        events.clear();
 
         settlementService.settle(id);
 
@@ -157,6 +171,7 @@ class GroupPurchaseSettlementIntegrationTest {
         assertThat(row.get("status")).isEqualTo("OPEN");
         assertThat(row.get("final_headcount")).isNull();
         assertThat(redisTemplate.opsForHash().hasKey(GroupPurchaseRedisKeys.meta(id), "settled")).isFalse();
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
     }
 
     private void expireStatus(Long groupPurchaseId) {

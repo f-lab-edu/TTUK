@@ -4,7 +4,9 @@ import com.ttuk.category.Category;
 import com.ttuk.category.CategoryRepository;
 import com.ttuk.grouppurchase.DiscountType;
 import com.ttuk.grouppurchase.GroupPurchase;
+import com.ttuk.grouppurchase.GroupPurchaseChangeType;
 import com.ttuk.grouppurchase.GroupPurchaseRepository;
+import com.ttuk.grouppurchase.event.GroupPurchaseChangedEvent;
 import com.ttuk.grouppurchase.event.GroupPurchaseCreatedEvent;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisKeys;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
@@ -24,6 +26,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -39,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
+@RecordApplicationEvents
 class ParticipationRecoveryIntegrationTest {
 
     private static final String PASSWORD = "a123456789";
@@ -62,6 +67,8 @@ class ParticipationRecoveryIntegrationTest {
     PasswordEncoder passwordEncoder;
     @Autowired
     Clock clock;
+    @Autowired
+    ApplicationEvents events;
 
     private Member seller;
     private Member buyer;
@@ -95,6 +102,8 @@ class ParticipationRecoveryIntegrationTest {
 
         assertThat(redisTemplate.hasKey(GroupPurchaseRedisKeys.meta(groupPurchase.getId()))).isTrue();
         assertThat(participationRepository.count()).isEqualTo(1);
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(groupPurchase.getId(), GroupPurchaseChangeType.JOINED));
     }
 
     @Test
@@ -114,6 +123,8 @@ class ParticipationRecoveryIntegrationTest {
         assertThat(redisTemplate.opsForSet().members(GroupPurchaseRedisKeys.participants(id)))
                 .containsExactlyInAnyOrder(String.valueOf(buyer.getId()), String.valueOf(other.getId()));
         assertThat(participationRepository.count()).isEqualTo(2);
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
+
     }
 
     @Test
@@ -130,6 +141,8 @@ class ParticipationRecoveryIntegrationTest {
 
         assertThat(redisTemplate.opsForValue().get(GroupPurchaseRedisKeys.status(id))).isEqualTo("CLOSED");
         assertThat(participationRepository.count()).isEqualTo(2);
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
+
     }
 
     @Test
@@ -142,6 +155,7 @@ class ParticipationRecoveryIntegrationTest {
                 .andExpect(jsonPath("$.error.code").value("GROUP_PURCHASE_NOT_OPEN"));
 
         assertThat(redisTemplate.hasKey(GroupPurchaseRedisKeys.meta(groupPurchase.getId()))).isFalse();
+        assertThat(events.stream(GroupPurchaseChangedEvent.class)).isEmpty();
     }
 
     @Test
@@ -159,6 +173,8 @@ class ParticipationRecoveryIntegrationTest {
         assertThat(redisTemplate.opsForSet().isMember(GroupPurchaseRedisKeys.participants(id),
                 String.valueOf(buyer.getId()))).isFalse();
         assertThat(participationRepository.count()).isZero();
+        assertThat(events.stream(GroupPurchaseChangedEvent.class))
+                .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.JOIN_REVERTED));
     }
 
     private ResultActions join(Long groupPurchaseId) throws Exception {
