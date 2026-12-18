@@ -5,6 +5,7 @@ import com.ttuk.category.MemberCategoryRepository;
 import com.ttuk.category.dto.CategorySubscriber;
 import com.ttuk.category.dto.CategorySummaries;
 import com.ttuk.category.dto.CategorySummary;
+import com.ttuk.grouppurchase.GroupPurchase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,10 @@ import org.junit.jupiter.api.Timeout;
 import org.springframework.data.domain.Limit;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 import static com.ttuk.notification.NotificationProcessor.CHUNK_SIZE;
@@ -23,6 +27,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
+import com.ttuk.grouppurchase.GroupPurchaseRepository;
 
 // 구독자 이어 읽기 반복만 확인한다. afterId를 갱신하지 않는 버그는 끝없이 돌기 때문에 시간 제한으로 실패시킨다.
 @Timeout(5)
@@ -30,16 +35,24 @@ class NotificationProcessorTest {
 
     private static final long FRESH_FOOD_ID = 1L;
 
+    private final GroupPurchaseRepository groupPurchaseRepository = mock(GroupPurchaseRepository.class);
     private final MemberCategoryRepository memberCategoryRepository = mock(MemberCategoryRepository.class);
     private final CategoryReader categoryReader = mock(CategoryReader.class);
     private final NotificationWriter notificationWriter = mock(NotificationWriter.class);
     private final NotificationProcessor processor = new NotificationProcessor(
+            groupPurchaseRepository, Clock.systemDefaultZone(),
             memberCategoryRepository, categoryReader, notificationWriter, JsonMapper.builder().build());
+
+
 
     @BeforeEach
     void setUp() {
         given(categoryReader.findAll())
                 .willReturn(new CategorySummaries(List.of(new CategorySummary(FRESH_FOOD_ID, "신선식품"))));
+        // 이 테스트는 이어 읽기 반복만 본다. 공동구매는 항상 열려 있는 것으로 둔다.
+        GroupPurchase open = mock(GroupPurchase.class);
+        given(open.isJoinableAt(any(LocalDateTime.class))).willReturn(true);
+        given(groupPurchaseRepository.findById(7L)).willReturn(Optional.of(open));
     }
 
     @Test
