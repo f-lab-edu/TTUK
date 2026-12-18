@@ -5,6 +5,7 @@ import com.ttuk.global.config.ClockConfig;
 import com.ttuk.global.error.BusinessException;
 import com.ttuk.global.storage.S3ImageStorage;
 import com.ttuk.grouppurchase.dto.GroupPurchaseCancelRequest;
+import com.ttuk.grouppurchase.event.GroupPurchaseChangePublisher;
 import com.ttuk.grouppurchase.redis.GroupPurchaseCancelOutcome;
 import com.ttuk.grouppurchase.redis.GroupPurchaseCancelResult;
 import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
@@ -40,6 +41,7 @@ class GroupPurchaseServiceCancelTest {
     private final GroupPurchaseRepository groupPurchaseRepository = mock(GroupPurchaseRepository.class);
     private final GroupPurchaseRedisRepository groupPurchaseRedisRepository = mock(GroupPurchaseRedisRepository.class);
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    private final GroupPurchaseChangePublisher changePublisher = mock(GroupPurchaseChangePublisher.class);
     private GroupPurchaseService groupPurchaseService;
 
     @BeforeEach
@@ -53,6 +55,7 @@ class GroupPurchaseServiceCancelTest {
                 mock(S3ImageStorage.class),
                 mock(TransactionTemplate.class),
                 eventPublisher,
+                changePublisher,
                 Clock.fixed(Instant.parse("2026-11-26T03:00:00Z"), ClockConfig.SERVICE_ZONE),
                 groupPurchaseRedisRepository,
                 mock(ParticipationRepository.class));
@@ -75,7 +78,8 @@ class GroupPurchaseServiceCancelTest {
                 .isInstanceOf(BusinessException.class);
 
         then(groupPurchaseRedisRepository).should(never()).reopenGroupPurchase(anyLong());
-        then(eventPublisher).shouldHaveNoInteractions();
+        then(changePublisher).shouldHaveNoInteractions();
+
     }
 
     @Test
@@ -89,6 +93,7 @@ class GroupPurchaseServiceCancelTest {
                 .isInstanceOf(IllegalStateException.class);
 
         then(groupPurchaseRedisRepository).should().reopenGroupPurchase(GROUP_PURCHASE_ID);
-        then(eventPublisher).shouldHaveNoInteractions();
+        then(changePublisher).shouldHaveNoInteractions();
     }
+
 }
