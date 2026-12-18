@@ -22,6 +22,13 @@ public record GroupPurchaseLiveMessage(
 
 ) {
 
+    // 연결 직후 스냅샷용. 변경 이벤트가 아니라서 eventType은 없고, Redis에 상태가 없으면 DB 상태로 본다.
+    public static GroupPurchaseLiveMessage snapshot(Long groupPurchaseId, GroupPurchaseStatus dbStatus,
+                                                   GroupPurchaseLiveState state, LocalDateTime now){
+
+        return create(groupPurchaseId, null, dbStatus, state, now);
+    }
+
     // 변경 이벤트 방송용. Redis에 상태가 없으면 이벤트 종류가 정한 상태로 본다.
     public static GroupPurchaseLiveMessage of(Long groupPurchaseId, GroupPurchaseChangeType eventType,
                                               GroupPurchaseLiveState state, LocalDateTime now){

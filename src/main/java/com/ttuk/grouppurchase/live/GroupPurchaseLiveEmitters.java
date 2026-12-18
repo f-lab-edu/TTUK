@@ -74,7 +74,7 @@ public class GroupPurchaseLiveEmitters {
             }
     }
 
-    private void remove(Long groupPurchaseId, SseEmitter emitter){
+    void remove(Long groupPurchaseId, SseEmitter emitter){
         emitters.computeIfPresent(groupPurchaseId, (id, connected) -> {
            connected.remove(emitter);
            return connected.isEmpty() ? null : connected;
