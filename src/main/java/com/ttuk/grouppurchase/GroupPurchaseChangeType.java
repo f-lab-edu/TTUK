@@ -1,3 +1,4 @@
+// src/main/java/com/ttuk/grouppurchase/GroupPurchaseChangeType.java
 package com.ttuk.grouppurchase;
 
 public enum GroupPurchaseChangeType {
@@ -10,8 +11,8 @@ public enum GroupPurchaseChangeType {
 
     private final GroupPurchaseStatus statusWhenMissing;
 
-    GroupPurchaseChangeType(GroupPurchaseStatus statusWhenMission) {
-        this.statusWhenMissing =  statusWhenMission;
+    GroupPurchaseChangeType(GroupPurchaseStatus statusWhenMissing) {
+        this.statusWhenMissing = statusWhenMissing;
     }
 
     public GroupPurchaseStatus statusWhenMissing(){

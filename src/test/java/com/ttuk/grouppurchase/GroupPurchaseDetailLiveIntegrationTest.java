@@ -109,7 +109,7 @@ class GroupPurchaseDetailLiveIntegrationTest {
     }
 
     @Test
-    @DisplayName("Redis 키가 없으면 0명·기본가·DB 상태로 내려가고 joined는 false다")
+    @DisplayName("Redis 키가 없으면 DB의 JOINED 인원과 그 인원의 단가로 내려가고, 참여하지 않은 회원은 joined가 false다")
     void detail_withoutLiveValues() throws Exception {
         GroupPurchase groupPurchase = saveGroupPurchase();
 
@@ -134,7 +134,24 @@ class GroupPurchaseDetailLiveIntegrationTest {
     }
 
     @Test
-    @DisplayName("Redis 상태를 모르거나 인원이 숫자가 아니면 DB 상태와 0명으로 내려간다")
+    @DisplayName("정산이 멈춰 DB가 OPEN인 채 마감이 지나고 Redis 키도 없으면, DB의 JOINED 인원·그 인원의 단가·참여 여부로 내려간다")
+    void detail_unsettled_afterRedisExpired() throws Exception {
+        GroupPurchase groupPurchase = saveGroupPurchase();
+        saveJoined(groupPurchase, buyer);
+        jdbcTemplate.update("UPDATE group_purchase SET close_at = ? WHERE id = ?",
+                LocalDateTime.now(clock).minusDays(2), groupPurchase.getId());
+
+        mockMvc.perform(get("/api/group-purchases/{id}", groupPurchase.getId()).cookie(buyerCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentHeadcount").value(1))
+                .andExpect(jsonPath("$.data.currentPrice").value(3000))
+                .andExpect(jsonPath("$.data.status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.nextDiscountIn").value(nullValue()))
+                .andExpect(jsonPath("$.data.joined").value(true));
+    }
+
+    @Test
+    @DisplayName("Redis 상태를 모르거나 인원이 숫자가 아니면 DB 상태와 DB의 JOINED 인원·그 인원의 단가로 내려간다")
     void detail_invalidLiveValues() throws Exception {
         GroupPurchase groupPurchase = saveGroupPurchase();
         Long id = groupPurchase.getId();
@@ -150,7 +167,7 @@ class GroupPurchaseDetailLiveIntegrationTest {
         mockMvc.perform(get("/api/group-purchases/{id}", id).cookie(buyerCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.currentHeadcount").value(0))
-                .andExpect(jsonPath("$.data.currentPrice").value(2850))
+                .andExpect(jsonPath("$.data.currentPrice").value(3000))
                 .andExpect(jsonPath("$.data.status").value("OPEN"));
     }
 
