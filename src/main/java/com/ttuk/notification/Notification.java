@@ -21,7 +21,7 @@ import java.time.LocalDateTime;
                 name = "uk_notification_outbox_member",
                 columnNames = {"outbox_id", "member_id"}),
         indexes = {
-                @Index(name = "idx_notification_member_created", columnList = "member_id, created_at"),
+                @Index(name = "idx_notification_member_id", columnList = "member_id, id"),
                 @Index(name = "idx_notification_member_read", columnList = "member_id, is_read")
         })
 public class Notification {
