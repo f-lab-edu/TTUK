@@ -9,6 +9,8 @@ import com.ttuk.grouppurchase.redis.GroupPurchaseRedisRepository;
 import com.ttuk.member.Member;
 import com.ttuk.member.MemberRepository;
 import com.ttuk.member.MemberRole;
+import com.ttuk.notification.GroupPurchaseCanceledPayload;
+import com.ttuk.notification.NotificationOutboxRepository;
 import com.ttuk.participation.ParticipationRepository;
 import com.ttuk.participation.ParticipationService;
 import com.ttuk.support.TestcontainersConfig;
@@ -29,6 +31,7 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -74,6 +77,10 @@ class GroupPurchaseCancelIntegrationTest {
     Clock clock;
     @Autowired
     ApplicationEvents events;
+    @Autowired
+    NotificationOutboxRepository outboxRepository;
+    @Autowired
+    JsonMapper jsonMapper;
 
     private Member seller;
     private Member buyer1;
@@ -93,10 +100,12 @@ class GroupPurchaseCancelIntegrationTest {
         buyerCookie = loginAndGetCookie("buyer1@ttuk.kr");
     }
 
+    // 아웃박스 → 참여 → 공동구매 → 회원 순서로, 가리키는 쪽부터 지운다.
     @AfterEach
     void cleanUp() {
         Set<String> keys = redisTemplate.keys("group_purchase:*");
         redisTemplate.delete(keys);
+        outboxRepository.deleteAllInBatch();
         participationRepository.deleteAll();
         groupPurchaseRepository.deleteAll();
         memberRepository.deleteAll();
@@ -130,6 +139,9 @@ class GroupPurchaseCancelIntegrationTest {
         assertThat(redisStatus(id)).isEqualTo("CANCELED");
         assertThat(events.stream(GroupPurchaseChangedEvent.class))
                 .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.CANCELED));
+        String title = groupPurchaseRepository.findById(id).orElseThrow().getTitle();
+        assertThat(canceledOutboxPayload(id)).isEqualTo(new GroupPurchaseCanceledPayload(title, REASON));
+
 
     }
 
@@ -151,6 +163,8 @@ class GroupPurchaseCancelIntegrationTest {
         assertThat(row.get("final_headcount")).isEqualTo(1);
         assertThat(events.stream(GroupPurchaseChangedEvent.class))
                 .containsExactly(new GroupPurchaseChangedEvent(id, GroupPurchaseChangeType.CANCELED));
+        String title = groupPurchaseRepository.findById(id).orElseThrow().getTitle();
+        assertThat(canceledOutboxPayload(id)).isEqualTo(new GroupPurchaseCanceledPayload(title, REASON));
 
     }
 
@@ -286,4 +300,13 @@ class GroupPurchaseCancelIntegrationTest {
                         .content(json))
                 .andReturn().getResponse().getCookie("SESSION");
     }
+
+    // 그 공동구매의 취소 알림 아웃박스 payload. 행이 정확히 하나가 아니면 queryForObject가 예외를 던져 실패한다.
+    private GroupPurchaseCanceledPayload canceledOutboxPayload(Long groupPurchaseId) {
+        String payload = jdbcTemplate.queryForObject(
+                "select payload from notification_outbox where group_purchase_id = ? and type = 'GROUP_PURCHASE_CANCELED'",
+                String.class, groupPurchaseId);
+        return jsonMapper.readValue(payload, GroupPurchaseCanceledPayload.class);
+    }
+
 }

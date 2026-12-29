@@ -43,7 +43,7 @@ public class Notification {
     @Column(nullable = false, length = 30)
     private NotificationType type;
 
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, length = 300)
     private String message;
 
     @JdbcTypeCode(SqlTypes.TINYINT)
