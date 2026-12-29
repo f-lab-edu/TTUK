@@ -58,6 +58,12 @@ public class NotificationOutbox extends BaseTimeEntity {
 
     private LocalDateTime publishedAt;
 
+    // 다시 보내기(릴레이)가 실패한 횟수와 다음 시도 시각. 정산 재시도(settleFailCount·nextSettleAt)와 같은 방식이다.
+    @Column(nullable = false)
+    private int retryCount;
+
+    private LocalDateTime nextRetryAt;
+
     @Builder
     private NotificationOutbox(GroupPurchase groupPurchase, NotificationType type, String payload) {
         this.groupPurchase = groupPurchase;
