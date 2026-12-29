@@ -1,6 +1,12 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: update
+
 ttuk:
   scheduling:
     enabled: false
   notification:
     worker:
       enabled: false
+
