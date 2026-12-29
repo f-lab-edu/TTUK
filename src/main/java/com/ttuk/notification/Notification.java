@@ -11,7 +11,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
-// 회원별 알림함. 워커가 구독자 수만큼 JdbcTemplate으로 한꺼번에 INSERT하고(NotificationWriter), JPA로는 읽기만 한다.
+// 회원별 알림함. 워커가 구독자 수만큼 JdbcTemplate으로 한꺼번에 INSERT하고(NotificationWriter), JPA로는 읽음 처리만 한다.
 // 같은 아웃박스에서 온 알림은 회원당 한 줄만 들어가도록 (outbox_id, member_id) UNIQUE로 막는다.
 @Entity
 @Getter
@@ -58,5 +58,19 @@ public class Notification {
     private NotificationOutbox outbox;
 
     private LocalDateTime readAt;
+
+    public boolean isOwnedBy(Long memberId){
+        return member.getId().equals(memberId);
+
+    }
+
+    // 이미 읽은 알림은 처음 읽은 시각을 그대로 둔다(같은 요청을 여러 번 보내도 결과가 같음).
+    public void markReadAt(LocalDateTime now) {
+        if (read) {
+            return;
+        }
+        this.read = true;
+        this.readAt = now;
+    }
 
 }

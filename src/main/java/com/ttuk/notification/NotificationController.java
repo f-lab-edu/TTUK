@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -24,6 +26,7 @@ public class NotificationController {
 
     private final NotificationLiveService notificationLiveService;
     private final NotificationQueryService notificationQueryService;
+    private final NotificationService notificationService;
 
     // 로그인한 회원이면 역할과 상관없이 연결한다.
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -38,6 +41,22 @@ public class NotificationController {
 
         NotificationListResponse response = notificationQueryService.findList(loginMember.memberId(), request);
         return ResponseEntity.ok(ApiResponse.success(response));
+
+    }
+
+    @PatchMapping("/{notificationId}/read")
+    public ResponseEntity<Void> read(@Login LoginMember loginMember, @PathVariable Long notificationId) {
+
+        notificationService.markRead(loginMember.memberId(), notificationId);
+        return ResponseEntity.noContent().build();
+
+    }
+
+    @PatchMapping("/read-all")
+    public ResponseEntity<Void> readAll(@Login LoginMember loginMember) {
+
+        notificationService.markAllRead(loginMember.memberId());
+        return ResponseEntity.noContent().build();
 
     }
 
