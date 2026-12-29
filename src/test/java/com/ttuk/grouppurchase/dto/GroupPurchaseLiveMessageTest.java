@@ -104,7 +104,7 @@ class GroupPurchaseLiveMessageTest {
     }
 
     private GroupPurchaseLiveMessage of(GroupPurchaseChangeType changeType, GroupPurchaseLiveState state) {
-        return GroupPurchaseLiveMessage.of(ID, changeType, changeType.statusWhenMissing(), state, NOW);
+        return GroupPurchaseLiveMessage.of(ID, changeType, state, NOW);
     }
 
     private GroupPurchaseLiveState state(GroupPurchaseStatus status, Integer headcount, Integer price,

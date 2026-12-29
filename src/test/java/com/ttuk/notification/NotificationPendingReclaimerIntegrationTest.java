@@ -115,10 +115,10 @@ class NotificationPendingReclaimerIntegrationTest {
     }
 
     @Test
-    @DisplayName("1분 넘게 멈춘 메시지는 이 서버가 가져와 알림을 저장하고 ACK한다")
+    @DisplayName("전달 횟수만큼 기다린 메시지는 이 서버가 가져와 알림을 저장하고 ACK한다")
     void reclaim_reprocessesIdleMessage() {
         RecordId recordId = deliverToDeadConsumer();
-        makeIdle(recordId, 1);
+        makeIdle(recordId, 1, NotificationPendingReclaimer.retryWait(1));
 
         reclaimer.reclaim();
 
@@ -130,8 +130,8 @@ class NotificationPendingReclaimerIntegrationTest {
     @DisplayName("전달 횟수가 한도에 닿은 메시지는 알림을 만들지 않고 ACK해서 포기한다")
     void reclaim_givesUpAtMaxDeliveryCount() {
         RecordId recordId = deliverToDeadConsumer();
-        makeIdle(recordId, NotificationPendingReclaimer.MAX_DELIVERY_COUNT);
-
+        makeIdle(recordId, NotificationPendingReclaimer.MAX_DELIVERY_COUNT,
+                NotificationPendingReclaimer.retryWait(NotificationPendingReclaimer.MAX_DELIVERY_COUNT));
         reclaimer.reclaim();
 
         assertThat(notificationRepository.count()).isZero();
@@ -139,7 +139,7 @@ class NotificationPendingReclaimerIntegrationTest {
     }
 
     @Test
-    @DisplayName("가져간 지 1분이 안 된 메시지는 처리 중일 수 있어 건드리지 않는다")
+    @DisplayName("가져간 지 5분이 안 된 메시지는 처리 중일 수 있어 건드리지 않는다")
     void reclaim_leavesRecentlyDeliveredMessage() {
         deliverToDeadConsumer();
 
@@ -149,6 +149,21 @@ class NotificationPendingReclaimerIntegrationTest {
         PendingMessages pending = pending();
         assertThat(pending.size()).isEqualTo(1);
         assertThat(pending.get(0).getConsumerName()).isEqualTo(DEAD_CONSUMER);
+    }
+
+    @Test
+    @DisplayName("전달 횟수가 늘면 더 오래 기다린다: 2번 전달된 메시지는 6분 멈춰도 아직 가져오지 않는다")
+    void reclaim_waitsLongerAfterMoreDeliveries() {
+        RecordId recordId = deliverToDeadConsumer();
+        makeIdle(recordId, 2, Duration.ofMinutes(6));
+
+        reclaimer.reclaim();
+
+        assertThat(notificationRepository.count()).isZero();
+        PendingMessages pending = pending();
+        assertThat(pending.size()).isEqualTo(1);
+        assertThat(pending.get(0).getConsumerName()).isEqualTo(DEAD_CONSUMER);
+        assertThat(pending.get(0).getTotalDeliveryCount()).isEqualTo(2);
     }
 
     // 다른 서버가 메시지를 꺼내 가고(XREADGROUP) ACK하지 않은 상태를 만든다.
@@ -161,11 +176,11 @@ class NotificationPendingReclaimerIntegrationTest {
     }
 
     // 같은 주인으로 XCLAIM하면서 멈춘 시간(IDLE)과 전달 횟수(RETRYCOUNT)를 원하는 값으로 적어 둔다.
-    private void makeIdle(RecordId recordId, long deliveryCount) {
+    private void makeIdle(RecordId recordId, long deliveryCount, Duration idle) {
         stream.claim(NotificationStreamRepository.STREAM_KEY, NotificationStreamGroup.GROUP, DEAD_CONSUMER,
                 XClaimOptions.minIdle(Duration.ZERO)
                         .ids(recordId)
-                        .idle(NotificationPendingReclaimer.MIN_IDLE.multipliedBy(2))
+                        .idle(idle)
                         .retryCount(deliveryCount));
     }
 

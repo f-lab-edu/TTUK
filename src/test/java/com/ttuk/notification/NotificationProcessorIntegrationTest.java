@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -48,6 +49,8 @@ class NotificationProcessorIntegrationTest {
     CategoryRepository categoryRepository;
     @Autowired
     MemberRepository memberRepository;
+    @Autowired
+    JdbcTemplate jdbcTemplate;
     @Autowired
     Clock clock;
 
@@ -124,6 +127,39 @@ class NotificationProcessorIntegrationTest {
                 .isInstanceOf(InvalidNotificationMessageException.class);
         assertThatThrownBy(() -> processor.process(messageWithPayload(outbox, "{\"title\":\"대파 한 단\"}")))
                 .isInstanceOf(InvalidNotificationMessageException.class);
+        assertThat(notificationRepository.count()).isZero();
+        assertThatThrownBy(() -> processor.process(new NotificationOutboxMessage(
+                outbox.getId(), null, NotificationType.NEW_GROUP_PURCHASE, PAYLOAD)))
+                .isInstanceOf(InvalidNotificationMessageException.class);
+    }
+
+    @Test
+    @DisplayName("처리 전에 판매자가 취소한 공동구매는 알림을 저장하지 않고 정상 처리로 끝낸다")
+    void process_canceledGroupPurchase_skips() {
+        subscribe(saveBuyer(1), FRESH_FOOD_ID);
+        NotificationOutbox outbox = saveOutbox();
+        jdbcTemplate.update("""
+                update group_purchase
+                   set status = 'CANCELED', final_headcount = 0, final_price = 3000,
+                       cancel_reason = '재고 부족', canceled_at = ?
+                 where id = ?
+                """, LocalDateTime.now(clock), groupPurchase.getId());
+
+        processor.process(NotificationOutboxMessage.from(outbox));
+
+        assertThat(notificationRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("처리 전에 마감 시각이 지난 공동구매는 알림을 저장하지 않고 정상 처리로 끝낸다")
+    void process_closedGroupPurchase_skips() {
+        subscribe(saveBuyer(1), FRESH_FOOD_ID);
+        NotificationOutbox outbox = saveOutbox();
+        jdbcTemplate.update("update group_purchase set close_at = ? where id = ?",
+                LocalDateTime.now(clock).minusMinutes(1), groupPurchase.getId());
+
+        processor.process(NotificationOutboxMessage.from(outbox));
+
         assertThat(notificationRepository.count()).isZero();
     }
 

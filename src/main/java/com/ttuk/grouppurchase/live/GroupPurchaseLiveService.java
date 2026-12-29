@@ -69,7 +69,7 @@ public class GroupPurchaseLiveService {
     }
 
     private GroupPurchaseLiveMessage snapshot(GroupPurchaseDetailRow row, LocalDateTime now){
-        return GroupPurchaseLiveMessage.of(row.groupPurchaseId(), null, row.status(), readLiveState(row), now);
+        return GroupPurchaseLiveMessage.snapshot(row.groupPurchaseId(), row.status(), readLiveState(row), now);
     }
 
     // Redis에 키가 없거나 조회가 실패하면 상세 조회가 Redis 없이 보여 주는 값(인원 0, 단가 기본가, DB 상태와 같아지도록 빈 상태를 만든다. version 0은 이후 어떤 방송보다 작아 화면이 버리지 않는다.

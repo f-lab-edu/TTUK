@@ -36,7 +36,6 @@ public class GroupPurchaseBroadcastListener {
                 GroupPurchaseLiveMessage message = GroupPurchaseLiveMessage.of(
                         event.groupPurchaseId(),
                         event.changeType(),
-                        event.changeType().statusWhenMissing(),
                         state.get(),
                         LocalDateTime.now(clock));
                 groupPurchaseLivePublisher.publish(message);
