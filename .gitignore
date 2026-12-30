@@ -41,3 +41,6 @@ src/main/resources/application-local.yml
 
 ### Querydsl
 src/main/generated/
+
+### 배포 구성을 내 PC에서 띄울 때 쓰는 비밀번호 ###
+deploy/.env

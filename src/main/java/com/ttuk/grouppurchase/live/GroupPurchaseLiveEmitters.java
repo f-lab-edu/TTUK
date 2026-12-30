@@ -1,6 +1,7 @@
 package com.ttuk.grouppurchase.live;
 
 import com.ttuk.global.sse.SseHeartbeatTarget;
+import com.ttuk.global.sse.SseShutdownTarget;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -14,7 +15,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEvent
 
 @Slf4j
 @Component
-public class GroupPurchaseLiveEmitters implements SseHeartbeatTarget {
+public class GroupPurchaseLiveEmitters implements SseHeartbeatTarget, SseShutdownTarget {
 
     public static final String UPDATE_EVENT = "update";
     private static final String HEARTBEAT_COMMENT = "keep-alive";
@@ -54,6 +55,25 @@ public class GroupPurchaseLiveEmitters implements SseHeartbeatTarget {
             for(SseEmitter emitter : connected) {
                 trySend(groupPurchaseId, emitter, SseEmitter.event().comment(HEARTBEAT_COMMENT));
             }
+        });
+
+    }
+
+    // 서버가 내려가기 시작할 때 SseShutdown이 부른다. 열린 연결을 서버가 먼저 정상 종료한다.
+    // 목록에서 빼는 일은 complete 뒤에 불리는 완료 콜백(remove)이 한다.
+    @Override
+    public void closeAll() {
+
+        emitters.forEach((groupPurchaseId, connected) -> {
+
+            for(SseEmitter emitter : connected) {
+                try {
+                    emitter.complete();
+                } catch (RuntimeException e) {
+                    log.debug("종료 중 실시간 연결 닫기 실패. groupPurchaseId={}, reason={}", groupPurchaseId, e.getMessage());
+                }
+            }
+
         });
 
     }

@@ -66,6 +66,10 @@ tasks.named('test') {
     systemProperty 'user.timezone', 'Asia/Seoul'
 }
 
+tasks.named('jar') {
+    enabled = false
+}
+
 springBoot {
     buildInfo()
 }
