@@ -1,6 +1,7 @@
 package com.ttuk.notification.live;
 
 import com.ttuk.global.sse.SseHeartbeatTarget;
+import com.ttuk.global.sse.SseShutdownTarget;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -18,7 +19,7 @@ import java.util.concurrent.CopyOnWriteArraySet;
 // 공동구매 실시간 방송(GroupPurchaseLiveEmitters)과 같은 방식이고, 키만 회원 id다.
 @Slf4j
 @Component
-public class NotificationLiveEmitters implements SseHeartbeatTarget {
+public class NotificationLiveEmitters implements SseHeartbeatTarget, SseShutdownTarget {
 
     public static final String NOTIFICATION_EVENT = "notification";
     private static final String HEARTBEAT_COMMENT = "keep-alive";
@@ -75,6 +76,21 @@ public class NotificationLiveEmitters implements SseHeartbeatTarget {
         emitters.forEach((memberId, connected) -> {
             for (SseEmitter emitter : connected) {
                 trySend(memberId, emitter, SseEmitter.event().comment(HEARTBEAT_COMMENT));
+            }
+        });
+    }
+
+    // 서버가 내려가기 시작할 때 SseShutdown이 부른다. 열린 연결을 서버가 먼저 정상 종료한다.
+    // 목록에서 빼는 일은 complete 뒤에 불리는 완료 콜백(remove)이 한다.
+    @Override
+    public void closeAll() {
+        emitters.forEach((memberId, connected) -> {
+            for (SseEmitter emitter : connected) {
+                try {
+                    emitter.complete();
+                } catch (RuntimeException e) {
+                    log.debug("종료 중 알림 연결 닫기 실패. memberId={}, reason={}", memberId, e.getMessage());
+                }
             }
         });
     }
