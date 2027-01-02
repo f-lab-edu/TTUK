@@ -52,7 +52,10 @@ jobs:
       - name: Check existing image
         id: image
         run: |
-          if docker manifest inspect "$REGISTRY/ttuk:$COMMIT" > /dev/null 2>&1; then
+          found="$(aws ecr batch-get-image --repository-name ttuk --image-ids imageTag="$COMMIT" \
+            --query 'images[].imageId.imageTag' --output text)"
+          if [ "$found" = "$COMMIT" ]; then
+            echo "이미 있는 이미지라 배포만 한다"
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
